@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Defender Network Map Prototypes (SQLite Telemetry)</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Cytoscape.js for Compound Graph Topology -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            soc: {
+              bg: '#090d16',
+              panel: '#0f1623',
+              card: '#151e2e',
+              border: '#1e293b',
+              accent: '#38bdf8',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom Scrollbar for SOC Aesthetic */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    /* Subtle grid background for topology canvases */
+    .bg-grid-pattern {
+      background-size: 32px 32px;
+      background-image: 
+        linear-gradient(to right, rgba(30, 41, 59, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.35) 1px, transparent 1px);
+    }
+
+    /* Cytoscape Container */
+    #cy {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Pulse animation for internet-facing nodes */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.15); opacity: 0; }
+      100% { transform: scale(1.15); opacity: 0; }
+    }
+    .internet-pulse {
+      animation: pulse-ring 2.2s infinite cubic-bezier(0.215, 0.61, 0.355, 1);
+    }
+  </style>
+</head>
+<body class="bg-soc-bg text-slate-200 font-sans h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="bg-soc-panel border-b border-soc-border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 z-30 shrink-0">
+    <!-- Brand & Title -->
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 shadow-inner">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm font-bold tracking-wide text-white">DEFENDER TOPOLOGY LAB</h1>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">SQLite Connected</span>
+        </div>
+        <p class="text-xs text-slate-400">DeviceInfo + DeviceNetworkInfo Visualization Prototypes</p>
+      </div>
+    </div>
+
+    <!-- View Switcher Tabs -->
+    <nav class="flex items-center bg-soc-bg p-1 rounded-xl border border-soc-border" role="tablist">
+      <button onclick="switchView('graph')" id="tab-graph" class="view-tab px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        <span>1. Compound Subnet Graph</span>
+      </button>
+      <button onclick="switchView('tree')" id="tab-tree" class="view-tab px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 text-slate-400 hover:text-slate-200 border border-transparent">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/></svg>
+        <span>2. Tier & Gateway Tree</span>
+      </button>
+      <button onclick="switchView('matrix')" id="tab-matrix" class="view-tab px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 text-slate-400 hover:text-slate-200 border border-transparent">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+        <span>3. Subnet & Risk Heat-Grid</span>
+      </button>
+    </nav>
+
+    <!-- SQLite Schema Modal Trigger -->
+    <div class="flex items-center gap-2">
+      <button onclick="toggleSqlModal(true)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
+        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/></svg>
+        <span>SQLite Schema & Query</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- SUB-TOOLBAR: GLOBAL FILTERS & TELEMETRY SUMMARY -->
+  <div class="bg-soc-panel/80 backdrop-blur border-b border-soc-border px-4 py-2 flex flex-wrap items-center justify-between gap-3 z-20 shrink-0">
+    <!-- Left Filters -->
+    <div class="flex flex-wrap items-center gap-2.5">
+      <!-- Search Host / IP -->
+      <div class="relative">
+        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input id="globalSearch" type="text" placeholder="Search hostname, IP, OS, port..." 
+          class="bg-soc-bg border border-soc-border focus:border-sky-500 rounded-lg pl-8 pr-3 py-1 text-xs text-slate-200 placeholder-slate-500 w-60 outline-none transition" />
+      </div>
+
+      <!-- Filter Pill: High Risk Only -->
+      <button id="btnFilterHighRisk" onclick="toggleFilter('highRisk')" class="px-2.5 py-1 rounded-lg text-xs font-medium border border-soc-border bg-soc-bg text-slate-300 hover:border-rose-500/50 flex items-center gap-1.5 transition">
+        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+        <span>High Exposure</span>
+      </button>
+
+      <!-- Filter Pill: Internet Facing -->
+      <button id="btnFilterInternet" onclick="toggleFilter('internetFacing')" class="px-2.5 py-1 rounded-lg text-xs font-medium border border-soc-border bg-soc-bg text-slate-300 hover:border-amber-500/50 flex items-center gap-1.5 transition">
+        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>
+        <span>Internet-Facing</span>
+      </button>
+
+      <!-- Reset View Button -->
+      <button onclick="resetAllFilters()" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800 transition flex items-center gap-1">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        <span>Reset</span>
+      </button>
+    </div>
+
+    <!-- Right KPI Counters & Legend -->
+    <div class="flex items-center gap-4 text-xs">
+      <div class="hidden xl:flex items-center gap-3 pr-3 border-r border-soc-border text-[11px] text-slate-400">
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500/20 border border-rose-500"></span>High Risk</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/20 border border-amber-500"></span>Medium Risk</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500/20 border border-emerald-500"></span>Low Risk</span>
+      </div>
+      <div class="flex items-center gap-3 font-mono text-[11px]">
+        <div class="bg-soc-bg px-2.5 py-1 rounded border border-soc-border">
+          <span class="text-slate-400">Subnets:</span> <span class="text-white font-semibold" id="stat-subnets">4</span>
+        </div>
+        <div class="bg-soc-bg px-2.5 py-1 rounded border border-soc-border">
+          <span class="text-slate-400">Total Devices:</span> <span class="text-sky-400 font-semibold" id="stat-total-devices">238</span>
+        </div>
+        <div class="bg-soc-bg px-2.5 py-1 rounded border border-soc-border">
+          <span class="text-slate-400">Public IPs:</span> <span class="text-amber-400 font-semibold" id="stat-public">4</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE AREA -->
+  <div class="flex-1 flex relative overflow-hidden">
+    
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: CYTOSCAPE COMPOUND SUBNET TOPOLOGY GRAPH                       -->
+    <!-- ===================================================================== -->
+    <section id="view-graph" class="view-container flex-1 relative bg-grid-pattern overflow-hidden">
+      <!-- Cytoscape Canvas -->
+      <div id="cy"></div>
+
+      <!-- Floating Graph Controls (Bottom Left) -->
+      <div class="absolute bottom-4 left-4 bg-soc-panel/95 backdrop-blur border border-soc-border rounded-xl p-2.5 shadow-xl flex flex-col gap-2 z-10 max-w-xs">
+        <div class="flex items-center justify-between gap-4 border-b border-soc-border pb-1.5">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Graph Controls</span>
+          <span class="text-[10px] text-sky-400 font-mono">Cytoscape Compound</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="cyFit()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 transition">Fit Screen</button>
+          <button onclick="cyRelayout()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 transition">Re-Cluster</button>
+          <button id="btnToggleWorkstations" onclick="toggleWorkstationCluster()" class="px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-xs text-sky-300 border border-sky-500/40 transition">
+            Expand 142 Workstations
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Click any host to inspect Defender telemetry &amp; highlight 1-hop traffic flows. Double-click the workstation pool to expand sample endpoints.
+        </p>
+      </div>
+
+      <!-- Edge Hover Tooltip -->
+      <div id="cy-edge-tooltip" class="hidden pointer-events-none fixed z-40 bg-slate-900/95 border border-sky-500/40 text-slate-200 px-3 py-2 rounded-lg shadow-2xl text-xs font-mono">
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: HIERARCHICAL TIER & GATEWAY TREE (ARCHITECTURE MAP)            -->
+    <!-- ===================================================================== -->
+    <section id="view-tree" class="view-container hidden flex-1 overflow-y-auto bg-grid-pattern p-6">
+      <div class="max-w-6xl mx-auto space-y-6 pb-12">
+        
+        <!-- Architecture Header Banner -->
+        <div class="bg-soc-panel border border-soc-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Layer-3 Gateway &amp; Tiered Architecture Reconstruction</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Reconstructed from <code class="text-sky-400 font-mono">DeviceNetworkInfo.DefaultGateways</code>, <code class="text-sky-400 font-mono">PublicIP</code>, and CIDR subnet prefixes.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-md bg-slate-800 text-slate-300 border border-slate-700">Click any host pill to inspect</span>
+          </div>
+        </div>
+
+        <!-- TIER 0: EXTERNAL / INTERNET EDGE -->
+        <div class="flex flex-col items-center">
+          <div class="bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-amber-500/10 border border-amber-500/30 rounded-2xl px-6 py-3.5 text-center shadow-lg max-w-xl w-full relative">
+            <div class="flex items-center justify-center gap-2 text-amber-400 font-semibold text-xs uppercase tracking-wider">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>
+              <span>External Internet / Public Attack Surface</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">4 Endpoints detected with active <span class="font-mono text-slate-200">PublicIP</span> bindings in Defender telemetry</p>
+          </div>
+
+          <!-- Connector Trunk -->
+          <div class="w-0.5 h-6 bg-gradient-to-b from-amber-500/50 to-sky-500/50"></div>
+
+          <!-- TIER 1: PERIMETER FIREWALLS & CLOUD GATEWAYS -->
+          <div id="tree-gateways-container" class="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-3xl">
+            <!-- Populated dynamically by JS -->
+          </div>
+
+          <!-- Connector Trunk to Subnets -->
+          <div class="w-0.5 h-6 bg-slate-700"></div>
+          <div class="w-3/4 h-0.5 bg-slate-700"></div>
+        </div>
+
+        <!-- TIER 2: INTERNAL SUBNETS / VLAN CARDS -->
+        <div id="tree-subnets-container" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: SUBNET & RISK MATRIX (HIGH-DENSITY HEAT-GRID)                 -->
+    <!-- ===================================================================== -->
+    <section id="view-matrix" class="view-container hidden flex-1 overflow-y-auto p-6 bg-soc-bg">
+      <div class="max-w-7xl mx-auto space-y-5 pb-12">
+        
+        <!-- Matrix Controls Bar -->
+        <div class="bg-soc-panel border border-soc-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Enterprise Subnet &amp; Risk Heat-Grid (High-Density Scale View)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Designed for 1,000+ hosts where node-link diagrams saturate. Each tile represents an endpoint in SQLite.</p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-400">Color Tiles By:</span>
+            <div class="flex bg-soc-bg p-1 rounded-lg border border-soc-border text-xs">
+              <button onclick="setMatrixColorMode('exposure')" id="matrix-mode-exposure" class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 font-medium transition">
+                ExposureLevel
+              </button>
+              <button onclick="setMatrixColorMode('sensor')" id="matrix-mode-sensor" class="px-2.5 py-1 rounded text-slate-400 hover:text-slate-200 transition">
+                SensorHealthState
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Matrix Subnet Clusters Grid -->
+        <div id="matrix-clusters-container" class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- RIGHT SLIDE-OVER: HOST DETAILS INSPECTOR DRAWER                       -->
+    <!-- ===================================================================== -->
+    <aside id="inspector-drawer" class="w-96 bg-soc-panel border-l border-soc-border flex flex-col z-30 transition-all duration-300 translate-x-full fixed right-0 top-[53px] bottom-0 shadow-2xl">
+      <!-- Drawer Header -->
+      <div class="p-4 border-b border-soc-border flex items-start justify-between gap-2 bg-soc-card/50">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="insp-badge-exposure" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-rose-500/20 text-rose-400 border border-rose-500/40">HIGH RISK</span>
+            <span id="insp-badge-internet" class="hidden px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">INTERNET FACING</span>
+          </div>
+          <h3 id="insp-hostname" class="text-base font-bold text-white font-mono mt-1.5">DC01.corp.local</h3>
+          <p id="insp-deviceid" class="text-[11px] text-slate-400 font-mono">DeviceId: 9f8a7b6c5d4e3f2a</p>
+        </div>
+        <button onclick="closeInspector()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Drawer Body -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
+        
+        <!-- Network Identity Section -->
+        <div>
+          <h4 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>
+            DeviceNetworkInfo Telemetry
+          </h4>
+          <div class="bg-soc-bg border border-soc-border rounded-xl divide-y divide-soc-border font-mono">
+            <div class="p-2.5 flex justify-between">
+              <span class="text-slate-400">LocalIP</span>
+              <span id="insp-localip" class="text-sky-300 font-medium">10.10.20.10</span>
+            </div>
+            <div class="p-2.5 flex justify-between">
+              <span class="text-slate-400">PublicIP</span>
+              <span id="insp-publicip" class="text-amber-300 font-medium">None</span>
+            </div>
+            <div class="p-2.5 flex justify-between">
+              <span class="text-slate-400">Subnet CIDR</span>
+              <span id="insp-subnet" class="text-slate-200">10.10.20.0/24</span>
+            </div>
+            <div class="p-2.5 flex justify-between">
+              <span class="text-slate-400">DefaultGateway</span>
+              <span id="insp-gateway" class="text-slate-200">10.10.20.1</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Host Posture Section -->
+        <div>
+          <h4 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            DeviceInfo Posture
+          </h4>
+          <div class="bg-soc-bg border border-soc-border rounded-xl divide-y divide-soc-border">
+            <div class="p-2.5 flex justify-between">
+              <span class="text-slate-400">OSPlatform</span>
+              <span id="insp-os" class="text-slate-200 font-medium">WindowsServer2022</span>
+            </div>
+            <div class="p-2.5 flex justify-between">
+              <span class="text-slate-400">DeviceType</span>
+              <span id="insp-type" class="text-slate-200">DomainController</span>
+            </div>
+            <div class="p-2.5 flex justify-between">
+              <span class="text-slate-400">SensorHealthState</span>
+              <span id="insp-sensor" class="text-emerald-400 font-medium">Active</span>
+            </div>
+            <div class="p-2.5 flex justify-between items-start gap-2">
+              <span class="text-slate-400 shrink-0">LoggedOnUsers</span>
+              <span id="insp-users" class="text-slate-200 font-mono text-right">CORP\svc_ad_sync, CORP\admin_jdoe</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Listening Ports -->
+        <div>
+          <h4 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Observed Listening / Active Ports</h4>
+          <div id="insp-ports" class="flex flex-wrap gap-1.5">
+            <!-- Port pills injected by JS -->
+          </div>
+        </div>
+
+        <!-- Connected Neighbors (From DeviceNetworkEvents) -->
+        <div>
+          <h4 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Observed Network Flows (1-Hop)</h4>
+          <div id="insp-flows" class="space-y-1.5">
+            <!-- Flows injected by JS -->
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SQLITE SCHEMA & QUERY MODAL                                           -->
+  <!-- ===================================================================== -->
+  <div id="sql-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-soc-panel border border-soc-border rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-5 py-3.5 border-b border-soc-border flex items-center justify-between bg-soc-card">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
+          <h3 class="text-sm font-bold text-white">SQLite Schema &amp; Topology Aggregation Query</h3>
+        </div>
+        <button onclick="toggleSqlModal(false)" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Modal Content -->
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <p class="text-slate-300 leading-relaxed">
+          To prevent browser hairballs when visualizing thousands of Defender endpoints, your backend API should query SQLite to:
+          (1) join <code class="text-sky-400 font-mono">DeviceInfo</code> with <code class="text-sky-400 font-mono">DeviceNetworkInfo</code>,
+          (2) group devices by <code class="text-sky-400 font-mono">DefaultGateway</code> / CIDR subnet, and
+          (3) roll up standard workstations into summary nodes while keeping servers, gateways, and internet-facing hosts individual.
+        </p>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-semibold text-slate-300">SQLite Query (Reconstructs Nodes + Subnet Clusters)</span>
+            <button onclick="copySqlQuery()" id="btnCopySql" class="px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 text-[11px] font-medium transition">
+              Copy SQL
+            </button>
+          </div>
+          <pre id="sql-code-block" class="bg-soc-bg border border-soc-border rounded-xl p-4 font-mono text-[11px] text-slate-300 overflow-x-auto leading-relaxed">-- 1. Join latest DeviceInfo snapshot with active NICs in DeviceNetworkInfo
+WITH LatestNetwork AS (
+    SELECT 
+        DeviceId,
+        LocalIP,
+        PublicIP,
+        SubnetPrefix AS Subnet,
+        DefaultGateway,
+        ROW_NUMBER() OVER (PARTITION BY DeviceId ORDER BY Timestamp DESC) as rn
+    FROM DeviceNetworkInfo
+    WHERE NetworkAdapterStatus = 'Up' AND LocalIP NOT LIKE '169.254.%'
+),
+EnrichedHosts AS (
+    SELECT 
+        d.DeviceId,
+        d.DeviceName,
+        d.OSPlatform,
+        d.DeviceType,        -- 'Workstation', 'Server', 'DomainController', 'NetworkDevice'
+        d.ExposureLevel,     -- 'High', 'Medium', 'Low'
+        d.SensorHealthState, -- 'Active', 'Inactive', 'Misconfigured'
+        d.LoggedOnUsers,
+        n.LocalIP,
+        n.PublicIP,
+        n.Subnet,
+        n.DefaultGateway,
+        CASE WHEN n.PublicIP IS NOT NULL AND n.PublicIP != '' THEN 1 ELSE 0 END AS IsInternetFacing
+    FROM DeviceInfo d
+    JOIN LatestNetwork n ON d.DeviceId = n.DeviceId AND n.rn = 1
+)
+-- 2. Return individual critical/server/public hosts + aggregated workstation pools per subnet
+SELECT 
+    DeviceId AS id,
+    DeviceName AS label,
+    Subnet AS parent_subnet,
+    DefaultGateway,
+    LocalIP,
+    PublicIP,
+    OSPlatform,
+    DeviceType,
+    ExposureLevel,
+    SensorHealthState,
+    IsInternetFacing,
+    1 AS node_count
+FROM EnrichedHosts
+WHERE DeviceType != 'Workstation' OR IsInternetFacing = 1 OR ExposureLevel = 'High'
+
+UNION ALL
+
+SELECT 
+    'pool_' || Subnet AS id,
+    COUNT(*) || ' Workstations' AS label,
+    Subnet AS parent_subnet,
+    MAX(DefaultGateway) AS DefaultGateway,
+    Subnet AS LocalIP,
+    NULL AS PublicIP,
+    'Windows11 / macOS' AS OSPlatform,
+    'WorkstationPool' AS DeviceType,
+    'Low' AS ExposureLevel,
+    'Active' AS SensorHealthState,
+    0 AS IsInternetFacing,
+    COUNT(*) AS node_count
+FROM EnrichedHosts
+WHERE DeviceType = 'Workstation' AND IsInternetFacing = 0 AND ExposureLevel != 'High'
+GROUP BY Subnet;</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT DATA & INTERACTIVE VISUALIZATION LOGIC                     -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. REALISTIC MOCK DEFENDER SQLITE DATASET (DeviceInfo + DeviceNetworkInfo)
+    // =========================================================================
+    const SUBNETS = [
+      {
+        id: '10.10.10.0/24',
+        name: 'DMZ / Perimeter Edge',
+        vlan: 'VLAN 10',
+        gateway: '10.10.10.1',
+        zoneType: 'dmz',
+        description: 'Public-facing reverse proxies, VPN concentrators & edge firewalls'
+      },
+      {
+        id: '10.10.20.0/24',
+        name: 'Core Identity & App Servers',
+        vlan: 'VLAN 20',
+        gateway: '10.10.20.1',
+        zoneType: 'core',
+        description: 'Active Directory Domain Controllers, SQL databases & internal ERP'
+      },
+      {
+        id: '10.10.50.0/24',
+        name: 'Corporate User LAN',
+        vlan: 'VLAN 50',
+        gateway: '10.10.50.1',
+        zoneType: 'corp',
+        description: 'Managed Windows 11 & macOS enterprise endpoints (142 total hosts)'
+      },
+      {
+        id: '10.20.1.0/24',
+        name: 'Azure Hybrid Cloud VNet',
+        vlan: 'VNet-Prod',
+        gateway: '10.20.1.1',
+        zoneType: 'cloud',
+        description: 'Kubernetes nodes, Azure API gateways & cloud storage connectors'
+      }
+    ];
+
+    // Core individual devices from Defender DeviceInfo + DeviceNetworkInfo
+    const BASE_DEVICES = [
+      // --- DMZ / Edge (10.10.10.0/24) ---
+      {
+        DeviceId: 'def-fw-001',
+        DeviceName: 'FW-EDGE-PA01',
+        LocalIP: '10.10.10.1',
+        PublicIP: '203.0.113.10',
+        Subnet: '10.10.10.0/24',
+        DefaultGateway: '203.0.113.1',
+        OSPlatform: 'PAN-OS 11.1',
+        DeviceType: 'Firewall',
+        ExposureLevel: 'Low',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'svc_netops',
+        OpenPorts: ['443/HTTPS', '4501/IPSec'],
+        IsGateway: true
+      },
+      {
+        DeviceId: 'def-dmz-002',
+        DeviceName: 'WEB-PROXY-01',
+        LocalIP: '10.10.10.15',
+        PublicIP: '203.0.113.24',
+        Subnet: '10.10.10.0/24',
+        DefaultGateway: '10.10.10.1',
+        OSPlatform: 'Ubuntu 22.04 LTS',
+        DeviceType: 'Server',
+        ExposureLevel: 'High',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'www-data, deploy_bot',
+        OpenPorts: ['80/HTTP', '443/HTTPS', '22/SSH']
+      },
+      {
+        DeviceId: 'def-dmz-003',
+        DeviceName: 'VPN-GW-02',
+        LocalIP: '10.10.10.22',
+        PublicIP: '203.0.113.25',
+        Subnet: '10.10.10.0/24',
+        DefaultGateway: '10.10.10.1',
+        OSPlatform: 'WindowsServer2019',
+        DeviceType: 'Server',
+        ExposureLevel: 'Medium',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'CORP\\svc_vpn',
+        OpenPorts: ['443/HTTPS', '3389/RDP']
+      },
+
+      // --- Core Servers (10.10.20.0/24) ---
+      {
+        DeviceId: 'def-core-001',
+        DeviceName: 'DC01-PROD',
+        LocalIP: '10.10.20.10',
+        PublicIP: null,
+        Subnet: '10.10.20.0/24',
+        DefaultGateway: '10.10.20.1',
+        OSPlatform: 'WindowsServer2022',
+        DeviceType: 'DomainController',
+        ExposureLevel: 'High',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'CORP\\admin_mchen, CORP\\svc_ad',
+        OpenPorts: ['53/DNS', '88/Kerberos', '389/LDAP', '445/SMB', '636/LDAPS']
+      },
+      {
+        DeviceId: 'def-core-002',
+        DeviceName: 'DC02-PROD',
+        LocalIP: '10.10.20.11',
+        PublicIP: null,
+        Subnet: '10.10.20.0/24',
+        DefaultGateway: '10.10.20.1',
+        OSPlatform: 'WindowsServer2022',
+        DeviceType: 'DomainController',
+        ExposureLevel: 'Low',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'CORP\\svc_ad',
+        OpenPorts: ['53/DNS', '88/Kerberos', '389/LDAP', '445/SMB']
+      },
+      {
+        DeviceId: 'def-core-003',
+        DeviceName: 'SQL-FINANCE-01',
+        LocalIP: '10.10.20.30',
+        PublicIP: null,
+        Subnet: '10.10.20.0/24',
+        DefaultGateway: '10.10.20.1',
+        OSPlatform: 'WindowsServer2019',
+        DeviceType: 'Server',
+        ExposureLevel: 'High',
+        SensorHealthState: 'Misconfigured',
+        LoggedOnUsers: 'CORP\\svc_mssql, CORP\\dba_patel',
+        OpenPorts: ['1433/MSSQL', '445/SMB', '5985/WinRM']
+      },
+      {
+        DeviceId: 'def-core-004',
+        DeviceName: 'APP-ERP-CORE',
+        LocalIP: '10.10.20.42',
+        PublicIP: null,
+        Subnet: '10.10.20.0/24',
+        DefaultGateway: '10.10.20.1',
+        OSPlatform: 'RHEL 9.2',
+        DeviceType: 'Server',
+        ExposureLevel: 'Medium',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'erp_runtime',
+        OpenPorts: ['8443/HTTPS', '9090/Prometheus']
+      },
+      {
+        DeviceId: 'def-core-005',
+        DeviceName: 'FILE-SRV-01',
+        LocalIP: '10.10.20.55',
+        PublicIP: null,
+        Subnet: '10.10.20.0/24',
+        DefaultGateway: '10.10.20.1',
+        OSPlatform: 'WindowsServer2016',
+        DeviceType: 'Server',
+        ExposureLevel: 'Medium',
+        SensorHealthState: 'Inactive',
+        LoggedOnUsers: 'CORP\\backup_svc',
+        OpenPorts: ['445/SMB', '139/NetBIOS']
+      },
+
+      // --- Corp Workstations (10.10.50.0/24) ---
+      {
+        DeviceId: 'def-ws-exec01',
+        DeviceName: 'LAPTOP-CFO-01',
+        LocalIP: '10.10.50.14',
+        PublicIP: null,
+        Subnet: '10.10.50.0/24',
+        DefaultGateway: '10.10.50.1',
+        OSPlatform: 'Windows11',
+        DeviceType: 'Workstation',
+        ExposureLevel: 'High',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'CORP\\s.williams',
+        OpenPorts: ['445/SMB']
+      },
+      {
+        DeviceId: 'def-ws-dev02',
+        DeviceName: 'MACBOOK-DEV-09',
+        LocalIP: '10.10.50.88',
+        PublicIP: null,
+        Subnet: '10.10.50.0/24',
+        DefaultGateway: '10.10.50.1',
+        OSPlatform: 'macOS 14.4',
+        DeviceType: 'Workstation',
+        ExposureLevel: 'Medium',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'CORP\\a.nguyen',
+        OpenPorts: ['22/SSH', '3000/Node']
+      },
+
+      // --- Azure Cloud VNet (10.20.1.0/24) ---
+      {
+        DeviceId: 'def-cld-gw01',
+        DeviceName: 'AZ-VNET-GW01',
+        LocalIP: '10.20.1.1',
+        PublicIP: '52.148.90.12',
+        Subnet: '10.20.1.0/24',
+        DefaultGateway: '52.148.90.1',
+        OSPlatform: 'Azure Appliance',
+        DeviceType: 'Firewall',
+        ExposureLevel: 'Low',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'azure_fabric',
+        OpenPorts: ['443/HTTPS', '4500/IPSec'],
+        IsGateway: true
+      },
+      {
+        DeviceId: 'def-cld-002',
+        DeviceName: 'AKS-NODE-PROD01',
+        LocalIP: '10.20.1.18',
+        PublicIP: null,
+        Subnet: '10.20.1.0/24',
+        DefaultGateway: '10.20.1.1',
+        OSPlatform: 'Ubuntu 22.04 AKS',
+        DeviceType: 'Server',
+        ExposureLevel: 'Medium',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'kubelet',
+        OpenPorts: ['443/HTTPS', '10250/Kubelet']
+      },
+      {
+        DeviceId: 'def-cld-003',
+        DeviceName: 'AZ-API-MGMT',
+        LocalIP: '10.20.1.25',
+        PublicIP: null,
+        Subnet: '10.20.1.0/24',
+        DefaultGateway: '10.20.1.1',
+        OSPlatform: 'WindowsServer2022',
+        DeviceType: 'Server',
+        ExposureLevel: 'Low',
+        SensorHealthState: 'Active',
+        LoggedOnUsers: 'CORP\\svc_azapi',
+        OpenPorts: ['443/HTTPS', '3443/Mgmt']
+      }
+    ];
+
+    // Generate simulated bulk workstations for the Heat-Grid & expandable Cytoscape cluster
+    const BULK_WORKSTATIONS = [];
+    const osChoices = ['Windows11', 'Windows11', 'Windows11', 'Windows10', 'macOS 14.4'];
+    const exposureChoices = ['Low', 'Low', 'Low', 'Low', 'Medium', 'High'];
+    const sensorChoices = ['Active', 'Active', 'Active', 'Active', 'Inactive', 'Misconfigured'];
+
+    for (let i = 1; i <= 140; i++) {
+      const ipOctet = 100 + i;
+      const os = osChoices[i % osChoices.length];
+      // Deterministic pseudo-random risk distribution
+      const exp = (i % 19 === 0) ? 'High' : (i % 5 === 0) ? 'Medium' : 'Low';
+      const sens = (i % 23 === 0) ? 'Inactive' : (i % 17 === 0) ? 'Misconfigured' : 'Active';
+      BULK_WORKSTATIONS.push({
+        DeviceId: `def-ws-bulk-${String(i).padStart(3, '0')}`,
+        DeviceName: os.startsWith('mac') ? `MBP-CORP-${String(i).padStart(3, '0')}` : `WS-CORP-${String(i).padStart(3, '0')}`,
+        LocalIP: `10.10.50.${ipOctet > 254 ? (ipOctet - 150) : ipOctet}`,
+        PublicIP: null,
+        Subnet: '10.10.50.0/24',
+        DefaultGateway: '10.10.50.1',
+        OSPlatform: os,
+        DeviceType: 'Workstation',
+        ExposureLevel: exp,
+        SensorHealthState: sens,
+        LoggedOnUsers: `CORP\\user_${i}`,
+        OpenPorts: ['445/SMB'],
+        IsBulk: true
+      });
+    }
+
+    const ALL_DEVICES = [...BASE_DEVICES, ...BULK_WORKSTATIONS];
+
+    // Network connections derived from Defender DeviceNetworkEvents
+    const NETWORK_FLOWS = [
+      { id: 'f1', source: 'def-fw-001', target: 'def-dmz-002', port: '443/HTTPS', protocol: 'TCP', count: 14200 },
+      { id: 'f2', source: 'def-fw-001', target: 'def-dmz-003', port: '443/VPN', protocol: 'UDP', count: 8400 },
+      { id: 'f3', source: 'def-dmz-002', target: 'def-core-004', port: '8443/API', protocol: 'TCP', count: 9320 },
+      { id: 'f4', source: 'def-dmz-003', target: 'def-core-001', port: '389/LDAP', protocol: 'TCP', count: 3110 },
+      { id: 'f5', source: 'def-core-004', target: 'def-core-003', port: '1433/MSSQL', protocol: 'TCP', count: 18500 },
+      { id: 'f6', source: 'def-core-004', target: 'def-core-001', port: '88/Kerberos', protocol: 'TCP', count: 6420 },
+      { id: 'f7', source: 'def-core-001', target: 'def-core-002', port: '445/AD-Repl', protocol: 'TCP', count: 4100 },
+      { id: 'f8', source: 'def-ws-exec01', target: 'def-core-003', port: '1433/MSSQL', protocol: 'TCP', count: 312 },
+      { id: 'f9', source: 'def-ws-exec01', target: 'def-core-005', port: '445/SMB', protocol: 'TCP', count: 1290 },
+      { id: 'f10', source: 'def-ws-dev02', target: 'def-cld-002', port: '443/K8s', protocol: 'TCP', count: 890 },
+      { id: 'f11', source: 'pool-workstations', target: 'def-core-001', port: '389/LDAP', protocol: 'TCP', count: 42100 },
+      { id: 'f12', source: 'pool-workstations', target: 'def-core-005', port: '445/SMB', protocol: 'TCP', count: 29400 },
+      { id: 'f13', source: 'def-fw-001', target: 'def-cld-gw01', port: '4500/IPSec', protocol: 'UDP', count: 55000 },
+      { id: 'f14', source: 'def-cld-gw01', target: 'def-cld-003', port: '443/HTTPS', protocol: 'TCP', count: 11200 },
+      { id: 'f15', source: 'def-cld-003', target: 'def-cld-002', port: '443/gRPC', protocol: 'TCP', count: 19400 },
+      { id: 'f16', source: 'def-cld-002', target: 'def-core-003', port: '1433/MSSQL', protocol: 'TCP', count: 7800 }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      activeView: 'graph',
+      searchQuery: '',
+      filterHighRisk: false,
+      filterInternetFacing: false,
+      selectedDeviceId: null,
+      workstationsExpanded: false,
+      matrixColorMode: 'exposure', // 'exposure' | 'sensor'
+      collapsedSubnets: {}
+    };
+
+    let cy = null;
+
+    // =========================================================================
+    // 3. VIEW 1: CYTOSCAPE COMPOUND SUBNET GRAPH
+    // =========================================================================
+    function buildCytoscapeElements() {
+      const elements = [];
+
+      // 1. Add Compound Parent Nodes (Subnets)
+      SUBNETS.forEach(sub => {
+        elements.push({
+          data: {
+            id: `subnet_${sub.id}`,
+            label: `${sub.id} • ${sub.name} (${sub.vlan})`,
+            isParent: true,
+            zoneType: sub.zoneType
+          }
+        });
+      });
+
+      // 2. Add Individual Critical / Server / Firewall / Flagged Hosts
+      BASE_DEVICES.forEach(dev => {
+        const isInternet = Boolean(dev.PublicIP);
+        const badgePrefix = isInternet ? '🌐 ' : (dev.DeviceType === 'DomainController' ? '👑 ' : dev.DeviceType === 'Firewall' ? '🛡️ ' : '');
+        elements.push({
+          data: {
+            id: dev.DeviceId,
+            parent: `subnet_${dev.Subnet}`,
+            label: `${badgePrefix}${dev.DeviceName}\n${dev.LocalIP}`,
+            exposure: dev.ExposureLevel,
+            internetFacing: isInternet,
+            deviceType: dev.DeviceType,
+            raw: dev
+          }
+        });
+      });
+
+      // 3. Add Aggregated Workstation Pool Node (or Expanded Sample Workstations)
+      if (!state.workstationsExpanded) {
+        elements.push({
+          data: {
+            id: 'pool-workstations',
+            parent: 'subnet_10.10.50.0/24',
+            label: `💻 140 Managed Workstations\n10.10.50.100 - .250 (Double-Click)`,
+            exposure: 'Low',
+            internetFacing: false,
+            deviceType: 'WorkstationPool',
+            raw: {
+              DeviceId: 'pool-10.10.50.0/24',
+              DeviceName: 'Aggregated Workstation Pool (140 Hosts)',
+              LocalIP: '10.10.50.100 - 10.10.50.250',
+              PublicIP: null,
+              Subnet: '10.10.50.0/24',
+              DefaultGateway: '10.10.50.1',
+              OSPlatform: 'Windows 11 (112) / macOS (28)',
+              DeviceType: 'WorkstationPool (Aggregated)',
+              ExposureLevel: 'Low',
+              SensorHealthState: 'Active (96%)',
+              LoggedOnUsers: '140 Active Domain Users',
+              OpenPorts: ['445/SMB']
+            }
+          }
+        });
+      } else {
+        // Show 10 representative sample workstations from bulk pool when expanded
+        BULK_WORKSTATIONS.slice(0, 10).forEach(ws => {
+          elements.push({
+            data: {
+              id: ws.DeviceId,
+              parent: `subnet_${ws.Subnet}`,
+              label: `${ws.DeviceName}\n${ws.LocalIP}`,
+              exposure: ws.ExposureLevel,
+              internetFacing: false,
+              deviceType: 'Workstation',
+              raw: ws
+            }
+          });
+        });
+      }
+
+      // 4. Add Directional Traffic Edges
+      NETWORK_FLOWS.forEach(flow => {
+        if (state.workstationsExpanded && flow.source === 'pool-workstations') {
+          // Connect first 3 expanded workstations to DC01 / FILE-SRV
+          ['def-ws-bulk-001', 'def-ws-bulk-002', 'def-ws-bulk-003'].forEach((wsId, idx) => {
+            elements.push({
+              data: {
+                id: `${flow.id}_exp_${idx}`,
+                source: wsId,
+                target: flow.target,
+                port: flow.port,
+                count: Math.round(flow.count / 45)
+              }
+            });
+          });
+        } else {
+          elements.push({
+            data: {
+              id: flow.id,
+              source: flow.source,
+              target: flow.target,
+              port: flow.port,
+              count: flow.count
+            }
+          });
+        }
+      });
+
+      return elements;
+    }
+
+    function initCytoscape() {
+      const container = document.getElementById('cy');
+      if (!container) return;
+
+      cy = cytoscape({
+        container: container,
+        elements: buildCytoscapeElements(),
+        wheelSensitivity: 0.25,
+        style: [
+          // Compound Subnet Parent Containers
+          {
+            selector: 'node[?isParent]',
+            style: {
+              'background-color': '#0f172a',
+              'background-opacity': 0.72,
+              'border-width': 1.5,
+              'border-color': '#334155',
+              'border-style': 'dashed',
+              'shape': 'round-rectangle',
+              'label': 'data(label)',
+              'text-valign': 'top',
+              'text-halign': 'center',
+              'text-margin-y': -8,
+              'font-family': 'JetBrains Mono, monospace',
+              'font-size': '11px',
+              'font-weight': '600',
+              'color': '#94a3b8',
+              'padding': '24px'
+            }
+          },
+          {
+            selector: 'node[zoneType = "dmz"]',
+            style: { 'border-color': 'rgba(245, 158, 11, 0.45)', 'color': '#fbbf24' }
+          },
+          {
+            selector: 'node[zoneType = "core"]',
+            style: { 'border-color': 'rgba(56, 189, 248, 0.45)', 'color': '#38bdf8' }
+          },
+          {
+            selector: 'node[zoneType = "cloud"]',
+            style: { 'border-color': 'rgba(168, 85, 247, 0.45)', 'color': '#c084fc' }
+          },
+
+          // Standard Host Nodes
+          {
+            selector: 'node[!isParent]',
+            style: {
+              'width': '155px',
+              'height': '46px',
+              'shape': 'round-rectangle',
+              'background-color': '#1e293b',
+              'border-width': 2,
+              'border-color': '#10b981', // Default Low exposure
+              'label': 'data(label)',
+              'text-wrap': 'wrap',
+              'text-valign': 'center',
+              'text-halign': 'center',
+              'font-family': 'JetBrains Mono, monospace',
+              'font-size': '10px',
+              'color': '#f1f5f9',
+              'text-max-width': '145px'
+            }
+          },
+
+          // Exposure Level Color Coding
+          {
+            selector: 'node[exposure = "High"]',
+            style: {
+              'border-color': '#f43f5e',
+              'background-color': '#2c121b',
+              'border-width': 2.5
+            }
+          },
+          {
+            selector: 'node[exposure = "Medium"]',
+            style: {
+              'border-color': '#f59e0b',
+              'background-color': '#271e11'
+            }
+          },
+          {
+            selector: 'node[exposure = "Low"]',
+            style: {
+              'border-color': '#10b981',
+              'background-color': '#0f2420'
+            }
+          },
+
+          // Internet-Facing Glow Indicator
+          {
+            selector: 'node[?internetFacing]',
+            style: {
+              'underlay-color': '#f59e0b',
+              'underlay-padding': 5,
+              'underlay-opacity': 0.25,
+              'underlay-shape': 'round-rectangle'
+            }
+          },
+
+          // Aggregated Workstation Pool Node
+          {
+            selector: 'node[deviceType = "WorkstationPool"]',
+            style: {
+              'width': '210px',
+              'height': '52px',
+              'background-color': '#172554',
+              'border-color': '#38bdf8',
+              'border-style': 'double',
+              'border-width': 3
+            }
+          },
+
+          // Traffic Flow Edges
+          {
+            selector: 'edge',
+            style: {
+              'width': 1.8,
+              'line-color': '#475569',
+              'target-arrow-color': '#64748b',
+              'target-arrow-shape': 'triangle',
+              'curve-style': 'bezier',
+              'label': 'data(port)',
+              'font-family': 'JetBrains Mono, monospace',
+              'font-size': '9px',
+              'color': '#94a3b8',
+              'text-background-color': '#090d16',
+              'text-background-opacity': 0.85,
+              'text-background-padding': '2px',
+              'text-rotation': 'autorotate'
+            }
+          },
+
+          // Highlighting & Dimming Classes
+          {
+            selector: '.dimmed',
+            style: {
+              'opacity': 0.16
+            }
+          },
+          {
+            selector: '.highlighted',
+            style: {
+              'opacity': 1,
+              'z-index': 999
+            }
+          },
+          {
+            selector: 'edge.highlighted',
+            style: {
+              'line-color': '#38bdf8',
+              'target-arrow-color': '#38bdf8',
+              'width': 3,
+              'color': '#e0f2fe'
+            }
+          },
+          {
+            selector: 'node:selected',
+            style: {
+              'border-color': '#38bdf8',
+              'border-width': 3.5
+            }
+          }
+        ],
+        layout: {
+          name: 'cose',
+          animate: true,
+          animationDuration: 450,
+          padding: 30,
+          nodeRepulsion: 18000,
+          idealEdgeLength: 110,
+          edgeElasticity: 100,
+          nestingFactor: 1.2
+        }
+      });
+
+      // Click Node -> Open Inspector & Highlight 1-Hop Neighbors
+      cy.on('tap', 'node[!isParent]', function(evt) {
+        const node = evt.target;
+        const raw = node.data('raw');
+        if (raw) {
+          openInspector(raw);
+          highlightNeighborhood(node);
+        }
+      });
+
+      // Double-click Workstation Pool -> Expand / Collapse
+      cy.on('dbltap', 'node[deviceType = "WorkstationPool"]', function() {
+        toggleWorkstationCluster();
+      });
+
+      // Click Background Canvas -> Clear 1-Hop Highlight
+      cy.on('tap', function(evt) {
+        if (evt.target === cy) {
+          cy.elements().removeClass('dimmed highlighted');
+          applyGlobalFiltersToGraph();
+        }
+      });
+
+      // Edge Hover Tooltip
+      const tooltip = document.getElementById('cy-edge-tooltip');
+      cy.on('mouseover', 'edge', function(evt) {
+        const edge = evt.target;
+        const d = edge.data();
+        tooltip.innerHTML = `
+          <div class="text-sky-400 font-semibold">${d.port}</div>
+          <div class="text-slate-300 text-[11px]">Observed Connections: <span class="text-white">${d.count.toLocaleString()}</span></div>
+        `;
+        tooltip.classList.remove('hidden');
+      });
+
+      cy.on('mousemove', 'edge', function(evt) {
+        tooltip.style.left = (evt.originalEvent.clientX + 14) + 'px';
+        tooltip.style.top = (evt.originalEvent.clientY + 14) + 'px';
+      });
+
+      cy.on('mouseout', 'edge', function() {
+        tooltip.classList.add('hidden');
+      });
+    }
+
+    function highlightNeighborhood(node) {
+      cy.elements().addClass('dimmed').removeClass('highlighted');
+      const neighborhood = node.closedNeighborhood();
+      neighborhood.removeClass('dimmed').addClass('highlighted');
+      // Keep parent containers visible
+      neighborhood.parents().removeClass('dimmed');
+    }
+
+    function cyFit() {
+      if (cy) cy.fit(null, 35);
+    }
+
+    function cyRelayout() {
+      if (!cy) return;
+      cy.layout({
+        name: 'cose',
+        animate: true,
+        animationDuration: 450,
+        padding: 30,
+        nodeRepulsion: 18000,
+        idealEdgeLength: 110
+      }).run();
+    }
+
+    function toggleWorkstationCluster() {
+      state.workstationsExpanded = !state.workstationsExpanded;
+      const btn = document.getElementById('btnToggleWorkstations');
+      btn.textContent = state.workstationsExpanded ? 'Collapse Workstations' : 'Expand 142 Workstations';
+      if (cy) {
+        cy.json({ elements: buildCytoscapeElements() });
+        cyRelayout();
+        applyGlobalFiltersToGraph();
+      }
+    }
+
+    function applyGlobalFiltersToGraph() {
+      if (!cy) return;
+      const q = state.searchQuery.toLowerCase().trim();
+      const hasAnyFilter = q !== '' || state.filterHighRisk || state.filterInternetFacing;
+
+      cy.nodes('[!isParent]').forEach(node => {
+        const raw = node.data('raw');
+        if (!raw) return;
+
+        const matchesSearch = !q ||
+          raw.DeviceName.toLowerCase().includes(q) ||
+          raw.LocalIP.toLowerCase().includes(q) ||
+          (raw.PublicIP && raw.PublicIP.toLowerCase().includes(q)) ||
+          raw.OSPlatform.toLowerCase().includes(q) ||
+          raw.OpenPorts.some(p => p.toLowerCase().includes(q));
+
+        const matchesHighRisk = !state.filterHighRisk || raw.ExposureLevel === 'High';
+        const matchesInternet = !state.filterInternetFacing || Boolean(raw.PublicIP);
+
+        const isMatch = matchesSearch && matchesHighRisk && matchesInternet;
+
+        if (!hasAnyFilter) {
+          node.removeClass('dimmed highlighted');
+        } else if (isMatch) {
+          node.removeClass('dimmed').addClass('highlighted');
+        } else {
+          node.addClass('dimmed').removeClass('highlighted');
+        }
+      });
+
+      if (!hasAnyFilter) {
+        cy.edges().removeClass('dimmed highlighted');
+      } else {
+        cy.edges().addClass('dimmed');
+      }
+    }
+
+    // =========================================================================
+    // 4. VIEW 2: HIERARCHICAL TIER & GATEWAY TREE
+    // =========================================================================
+    function renderTierTree() {
+      const gwContainer = document.getElementById('tree-gateways-container');
+      const subContainer = document.getElementById('tree-subnets-container');
+      if (!gwContainer || !subContainer) return;
+
+      // Render Gateways (Tier 1)
+      const gateways = BASE_DEVICES.filter(d => d.IsGateway);
+      gwContainer.innerHTML = gateways.map(gw => {
+        const isMatch = doesDeviceMatchFilters(gw);
+        return `
+          <div onclick="openInspectorById('${gw.DeviceId}')" 
+               class="cursor-pointer bg-soc-panel border ${isMatch ? 'border-sky-500/50 hover:border-sky-400' : 'border-soc-border opacity-30'} rounded-xl p-3.5 transition shadow-md flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs font-bold text-white">${gw.DeviceName}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">PUBLIC: ${gw.PublicIP}</span>
+                </div>
+                <p class="text-[11px] text-slate-400 font-mono mt-0.5">Internal GW: ${gw.LocalIP} • ${gw.OSPlatform}</p>
+              </div>
+            </div>
+            <span class="text-xs text-sky-400">Inspect →</span>
+          </div>
+        `;
+      }).join('');
+
+      // Render Subnets (Tier 2)
+      subContainer.innerHTML = SUBNETS.map(sub => {
+        const subDevices = ALL_DEVICES.filter(d => d.Subnet === sub.id);
+        const highCount = subDevices.filter(d => d.ExposureLevel === 'High').length;
+        const medCount = subDevices.filter(d => d.ExposureLevel === 'Medium').length;
+        const lowCount = subDevices.filter(d => d.ExposureLevel === 'Low').length;
+        const isCollapsed = Boolean(state.collapsedSubnets[sub.id]);
+
+        // Individual non-bulk hosts + any bulk hosts matching search
+        const visibleHosts = subDevices.filter(d => !d.IsBulk || (state.searchQuery && doesDeviceMatchFilters(d)));
+        const hiddenBulkCount = subDevices.length - visibleHosts.length;
+
+        return `
+          <div class="bg-soc-panel border border-soc-border rounded-2xl overflow-hidden shadow-lg flex flex-col">
+            <!-- Subnet Card Header -->
+            <div onclick="toggleSubnetCollapse('${sub.id}')" class="cursor-pointer p-4 bg-soc-card/70 border-b border-soc-border flex items-start justify-between gap-3 hover:bg-soc-card transition">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs font-bold text-sky-400">${sub.id}</span>
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">${sub.vlan}</span>
+                </div>
+                <h3 class="text-sm font-semibold text-white mt-1">${sub.name}</h3>
+                <p class="text-[11px] text-slate-400 mt-0.5">DefaultGateway: <span class="font-mono text-slate-300">${sub.gateway}</span></p>
+              </div>
+
+              <div class="flex flex-col items-end gap-1.5">
+                <div class="flex items-center gap-1 font-mono text-[10px]">
+                  <span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30">${highCount} High</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">${medCount} Med</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">${lowCount} Low</span>
+                </div>
+                <span class="text-[11px] text-slate-400 flex items-center gap-1">
+                  ${isCollapsed ? 'Expand Hosts ▼' : 'Collapse ▲'}
+                </span>
+              </div>
+            </div>
+
+            <!-- Subnet Host Pills -->
+            <div class="${isCollapsed ? 'hidden' : 'p-4 space-y-2.5 flex-1'}">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${visibleHosts.map(dev => {
+                  const isMatch = doesDeviceMatchFilters(dev);
+                  const borderMap = {
+                    High: 'border-rose-500/50 bg-rose-500/5 hover:border-rose-400',
+                    Medium: 'border-amber-500/50 bg-amber-500/5 hover:border-amber-400',
+                    Low: 'border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-400'
+                  };
+                  const dotMap = {
+                    High: 'bg-rose-500',
+                    Medium: 'bg-amber-500',
+                    Low: 'bg-emerald-500'
+                  };
+                  return `
+                    <button onclick="openInspectorById('${dev.DeviceId}')" 
+                      class="text-left p-2.5 rounded-xl border ${borderMap[dev.ExposureLevel]} ${isMatch ? 'opacity-100' : 'opacity-25'} transition flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full ${dotMap[dev.ExposureLevel]} shrink-0"></span>
+                          <span class="font-mono text-xs font-semibold text-white truncate">${dev.DeviceName}</span>
+                          ${dev.PublicIP ? '<span title="Internet Facing" class="text-[10px]">🌐</span>' : ''}
+                        </div>
+                        <div class="text-[11px] font-mono text-slate-400 mt-0.5 pl-3.5">${dev.LocalIP} • ${dev.DeviceType}</div>
+                      </div>
+                      <span class="text-[10px] font-mono text-slate-400 shrink-0">${dev.OpenPorts[0] || ''}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              ${hiddenBulkCount > 0 ? `
+                <div class="mt-2 p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-between text-xs">
+                  <span class="text-sky-300 font-medium">+ ${hiddenBulkCount} Additional Managed Workstations in ${sub.id}</span>
+                  <button onclick="switchView('matrix')" class="text-[11px] font-mono underline text-sky-400 hover:text-sky-300">View all in Heat-Grid →</button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleSubnetCollapse(subnetId) {
+      state.collapsedSubnets[subnetId] = !state.collapsedSubnets[subnetId];
+      renderTierTree();
+    }
+
+    // =========================================================================
+    // 5. VIEW 3: SUBNET & RISK MATRIX (HIGH-DENSITY HEAT-GRID)
+    // =========================================================================
+    function renderRiskMatrix() {
+      const container = document.getElementById('matrix-clusters-container');
+      if (!container) return;
+
+      container.innerHTML = SUBNETS.map(sub => {
+        const devices = ALL_DEVICES.filter(d => d.Subnet === sub.id);
+        const matchingCount = devices.filter(d => doesDeviceMatchFilters(d)).length;
+
+        // Collect unique ports across subnet
+        const portSet = new Set();
+        devices.forEach(d => d.OpenPorts.forEach(p => portSet.add(p)));
+        const topPorts = Array.from(portSet).slice(0, 5);
+
+        return `
+          <div class="bg-soc-panel border border-soc-border rounded-2xl p-4 flex flex-col justify-between gap-4 shadow-lg">
+            <!-- Header -->
+            <div class="flex flex-wrap items-start justify-between gap-2 border-b border-soc-border pb-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-sm font-bold text-white">${sub.id}</span>
+                  <span class="text-xs text-slate-400">(${sub.name})</span>
+                </div>
+                <div class="text-[11px] text-slate-400 font-mono mt-1">
+                  GW: <span class="text-slate-200">${sub.gateway}</span> • Matching Filter: <span class="text-sky-400 font-semibold">${matchingCount}/${devices.length}</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                ${topPorts.map(p => `<span class="px-1.5 py-0.5 rounded bg-soc-bg border border-soc-border font-mono text-[10px] text-slate-300">${p}</span>`).join('')}
+              </div>
+            </div>
+
+            <!-- Heat-Grid Tiles -->
+            <div class="flex flex-wrap gap-1.5">
+              ${devices.map(dev => {
+                const isMatch = doesDeviceMatchFilters(dev);
+                let colorClass = '';
+
+                if (state.matrixColorMode === 'exposure') {
+                  if (dev.ExposureLevel === 'High') colorClass = 'bg-rose-500 border-rose-400 text-white';
+                  else if (dev.ExposureLevel === 'Medium') colorClass = 'bg-amber-500/80 border-amber-400 text-slate-950';
+                  else colorClass = 'bg-emerald-500/60 border-emerald-400/70 text-white';
+                } else {
+                  if (dev.SensorHealthState === 'Inactive') colorClass = 'bg-rose-500 border-rose-400 text-white';
+                  else if (dev.SensorHealthState === 'Misconfigured') colorClass = 'bg-amber-500/80 border-amber-400 text-slate-950';
+                  else colorClass = 'bg-sky-500/60 border-sky-400/70 text-white';
+                }
+
+                // Render larger labeled pill for Servers/Gateways, compact interactive square tile for bulk workstations
+                if (!dev.IsBulk) {
+                  return `
+                    <button onclick="openInspectorById('${dev.DeviceId}')"
+                      title="${dev.DeviceName} (${dev.LocalIP}) - ${dev.ExposureLevel} Risk"
+                      class="px-2 py-1 rounded-md border text-[10px] font-mono font-semibold transition transform hover:scale-105 ${colorClass} ${isMatch ? 'opacity-100 ring-1 ring-white/20' : 'opacity-15'}">
+                      ${dev.PublicIP ? '🌐 ' : ''}${dev.DeviceName}
+                    </button>
+                  `;
+                } else {
+                  return `
+                    <button onclick="openInspectorById('${dev.DeviceId}')"
+                      title="${dev.DeviceName} (${dev.LocalIP}) • OS: ${dev.OSPlatform} • Exposure: ${dev.ExposureLevel} • Sensor: ${dev.SensorHealthState}"
+                      class="w-4 h-4 rounded-sm border transition transform hover:scale-150 hover:z-10 ${colorClass} ${isMatch ? 'opacity-100' : 'opacity-15'}">
+                    </button>
+                  `;
+                }
+              }).join('')}
+            </div>
+
+            <!-- Footer Legend -->
+            <div class="pt-2 border-t border-soc-border flex items-center justify-between text-[11px] text-slate-400">
+              <span>${state.matrixColorMode === 'exposure' ? 'Color: Defender ExposureLevel' : 'Color: Defender SensorHealthState'}</span>
+              <span>Click any tile to inspect host</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setMatrixColorMode(mode) {
+      state.matrixColorMode = mode;
+      const btnExp = document.getElementById('matrix-mode-exposure');
+      const btnSen = document.getElementById('matrix-mode-sensor');
+      if (mode === 'exposure') {
+        btnExp.className = 'px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 font-medium transition';
+        btnSen.className = 'px-2.5 py-1 rounded text-slate-400 hover:text-slate-200 transition';
+      } else {
+        btnSen.className = 'px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 font-medium transition';
+        btnExp.className = 'px-2.5 py-1 rounded text-slate-400 hover:text-slate-200 transition';
+      }
+      renderRiskMatrix();
+    }
+
+    // =========================================================================
+    // 6. HOST INSPECTOR SLIDE-OVER DRAWER
+    // =========================================================================
+    function openInspectorById(deviceId) {
+      const dev = ALL_DEVICES.find(d => d.DeviceId === deviceId);
+      if (dev) openInspector(dev);
+    }
+
+    function openInspector(dev) {
+      state.selectedDeviceId = dev.DeviceId;
+      const drawer = document.getElementById('inspector-drawer');
+
+      // Populate fields
+      document.getElementById('insp-hostname').textContent = dev.DeviceName;
+      document.getElementById('insp-deviceid').textContent = `DeviceId: ${dev.DeviceId}`;
+      document.getElementById('insp-localip').textContent = dev.LocalIP;
+      document.getElementById('insp-publicip').textContent = dev.PublicIP || 'None (Internal Only)';
+      document.getElementById('insp-publicip').className = dev.PublicIP ? 'text-amber-300 font-semibold' : 'text-slate-500';
+      document.getElementById('insp-subnet').textContent = dev.Subnet;
+      document.getElementById('insp-gateway').textContent = dev.DefaultGateway;
+      document.getElementById('insp-os').textContent = dev.OSPlatform;
+      document.getElementById('insp-type').textContent = dev.DeviceType;
+      document.getElementById('insp-users').textContent = dev.LoggedOnUsers;
+
+      // Exposure Badge
+      const expBadge = document.getElementById('insp-badge-exposure');
+      expBadge.textContent = `${dev.ExposureLevel.toUpperCase()} EXPOSURE`;
+      if (dev.ExposureLevel === 'High') {
+        expBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-rose-500/20 text-rose-400 border border-rose-500/40';
+      } else if (dev.ExposureLevel === 'Medium') {
+        expBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/40';
+      } else {
+        expBadge.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
+      }
+
+      // Internet Facing Badge
+      const inetBadge = document.getElementById('insp-badge-internet');
+      if (dev.PublicIP) inetBadge.classList.remove('hidden');
+      else inetBadge.classList.add('hidden');
+
+      // Sensor Health
+      const sensorEl = document.getElementById('insp-sensor');
+      sensorEl.textContent = dev.SensorHealthState;
+      sensorEl.className = dev.SensorHealthState.startsWith('Active')
+        ? 'text-emerald-400 font-medium'
+        : 'text-rose-400 font-medium';
+
+      // Open Ports
+      const portsEl = document.getElementById('insp-ports');
+      portsEl.innerHTML = (dev.OpenPorts || []).map(p => `
+        <span class="px-2 py-1 rounded-md bg-soc-bg border border-soc-border font-mono text-[11px] text-sky-300">${p}</span>
+      `).join('');
+
+      // 1-Hop Network Flows
+      const flowsEl = document.getElementById('insp-flows');
+      const relatedFlows = NETWORK_FLOWS.filter(f => f.source === dev.DeviceId || f.target === dev.DeviceId || (dev.IsBulk && f.source === 'pool-workstations'));
+
+      if (relatedFlows.length === 0) {
+        flowsEl.innerHTML = `<div class="text-slate-500 italic">No elevated inter-subnet flows recorded in last 24h.</div>`;
+      } else {
+        flowsEl.innerHTML = relatedFlows.map(f => {
+          const isOutbound = f.source === dev.DeviceId || (dev.IsBulk && f.source === 'pool-workstations');
+          const peerId = isOutbound ? f.target : f.source;
+          const peer = BASE_DEVICES.find(d => d.DeviceId === peerId);
+          const peerName = peer ? peer.DeviceName : peerId;
+
+          return `
+            <div class="p-2 rounded-lg bg-soc-bg border border-soc-border flex items-center justify-between font-mono text-[11px]">
+              <div class="flex items-center gap-1.5 truncate">
+                <span class="${isOutbound ? 'text-sky-400' : 'text-amber-400'}">${isOutbound ? 'OUT →' : 'IN ←'}</span>
+                <span class="text-slate-200 truncate">${peerName}</span>
+              </div>
+              <span class="text-slate-400 shrink-0">${f.port}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      drawer.classList.remove('translate-x-full');
+    }
+
+    function closeInspector() {
+      document.getElementById('inspector-drawer').classList.add('translate-x-full');
+      state.selectedDeviceId = null;
+      if (cy) {
+        cy.elements().removeClass('dimmed highlighted');
+        applyGlobalFiltersToGraph();
+      }
+    }
+
+    // =========================================================================
+    // 7. GLOBAL NAVIGATION, FILTERING & MODAL UTILITIES
+    // =========================================================================
+    function switchView(viewName) {
+      state.activeView = viewName;
+
+      // Update Tab Styling
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        btn.className = 'view-tab px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 text-slate-400 hover:text-slate-200 border border-transparent';
+      });
+      const activeTab = document.getElementById(`tab-${viewName}`);
+      if (activeTab) {
+        activeTab.className = 'view-tab px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-2 bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm';
+      }
+
+      // Show Active Container
+      document.querySelectorAll('.view-container').forEach(sec => sec.classList.add('hidden'));
+      const activeSection = document.getElementById(`view-${viewName}`);
+      if (activeSection) activeSection.classList.remove('hidden');
+
+      if (viewName === 'graph' && cy) {
+        cy.resize();
+        cy.fit(null, 35);
+      } else if (viewName === 'tree') {
+        renderTierTree();
+      } else if (viewName === 'matrix') {
+        renderRiskMatrix();
+      }
+    }
+
+    function doesDeviceMatchFilters(dev) {
+      const q = state.searchQuery.toLowerCase().trim();
+      const matchesSearch = !q ||
+        dev.DeviceName.toLowerCase().includes(q) ||
+        dev.LocalIP.toLowerCase().includes(q) ||
+        (dev.PublicIP && dev.PublicIP.toLowerCase().includes(q)) ||
+        dev.OSPlatform.toLowerCase().includes(q) ||
+        dev.OpenPorts.some(p => p.toLowerCase().includes(q));
+
+      const matchesHighRisk = !state.filterHighRisk || dev.ExposureLevel === 'High';
+      const matchesInternet = !state.filterInternetFacing || Boolean(dev.PublicIP);
+
+      return matchesSearch && matchesHighRisk && matchesInternet;
+    }
+
+    function toggleFilter(filterKey) {
+      if (filterKey === 'highRisk') {
+        state.filterHighRisk = !state.filterHighRisk;
+        const btn = document.getElementById('btnFilterHighRisk');
+        btn.className = state.filterHighRisk
+          ? 'px-2.5 py-1 rounded-lg text-xs font-medium border border-rose-500 bg-rose-500/20 text-rose-200 flex items-center gap-1.5 transition'
+          : 'px-2.5 py-1 rounded-lg text-xs font-medium border border-soc-border bg-soc-bg text-slate-300 hover:border-rose-500/50 flex items-center gap-1.5 transition';
+      } else if (filterKey === 'internetFacing') {
+        state.filterInternetFacing = !state.filterInternetFacing;
+        const btn = document.getElementById('btnFilterInternet');
+        btn.className = state.filterInternetFacing
+          ? 'px-2.5 py-1 rounded-lg text-xs font-medium border border-amber-500 bg-amber-500/20 text-amber-200 flex items-center gap-1.5 transition'
+          : 'px-2.5 py-1 rounded-lg text-xs font-medium border border-soc-border bg-soc-bg text-slate-300 hover:border-amber-500/50 flex items-center gap-1.5 transition';
+      }
+      refreshActiveViewFilters();
+    }
+
+    function resetAllFilters() {
+      state.searchQuery = '';
+      state.filterHighRisk = false;
+      state.filterInternetFacing = false;
+      document.getElementById('globalSearch').value = '';
+      document.getElementById('btnFilterHighRisk').className = 'px-2.5 py-1 rounded-lg text-xs font-medium border border-soc-border bg-soc-bg text-slate-300 hover:border-rose-500/50 flex items-center gap-1.5 transition';
+      document.getElementById('btnFilterInternet').className = 'px-2.5 py-1 rounded-lg text-xs font-medium border border-soc-border bg-soc-bg text-slate-300 hover:border-amber-500/50 flex items-center gap-1.5 transition';
+      closeInspector();
+      refreshActiveViewFilters();
+    }
+
+    function refreshActiveViewFilters() {
+      applyGlobalFiltersToGraph();
+      renderTierTree();
+      renderRiskMatrix();
+    }
+
+    function toggleSqlModal(show) {
+      const modal = document.getElementById('sql-modal');
+      if (show) modal.classList.remove('hidden');
+      else modal.classList.add('hidden');
+    }
+
+    function copySqlQuery() {
+      const text = document.getElementById('sql-code-block').innerText;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+
+      const btn = document.getElementById('btnCopySql');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy SQL'; }, 1800);
+    }
+
+    // =========================================================================
+    // 8. INITIALIZATION ON WINDOW LOAD
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      // Update KPI totals
+      document.getElementById('stat-total-devices').textContent = ALL_DEVICES.length;
+      document.getElementById('stat-public').textContent = ALL_DEVICES.filter(d => d.PublicIP).length;
+
+      // Search Input Listener
+      document.getElementById('globalSearch').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        refreshActiveViewFilters();
+      });
+
+      // Initialize all 3 visualizations
+      initCytoscape();
+      renderTierTree();
+      renderRiskMatrix();
+    });
+
+    window.addEventListener('resize', () => {
+      if (cy && state.activeView === 'graph') {
+        cy.resize();
+      }
+    });
+  </script>
+</body>
+</html>
