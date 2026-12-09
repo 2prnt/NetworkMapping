@@ -1,0 +1,1804 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS // DMZ External Attack Surface & IP Space Visualizer</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cyber: {
+              bg: '#070b14',
+              panel: '#0d1424',
+              card: '#121b2f',
+              border: '#1e293b',
+              accent: '#38bdf8',
+              critical: '#f43f5e',
+              elevated: '#f59e0b',
+              hardened: '#10b981',
+              waf: '#06b6d4',
+              shadow: '#d946ef',
+              dark: '#162033'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #070b14;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+    /* Custom Cyber Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #070b14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    .grid-bg {
+      background-image: 
+        radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.06) 0%, transparent 70%),
+        linear-gradient(to right, rgba(30, 41, 59, 0.25) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(30, 41, 59, 0.25) 1px, transparent 1px);
+      background-size: 100% 100%, 32px 32px, 32px 32px;
+    }
+    canvas {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-cyber-bg text-slate-200 selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="border-b border-slate-800/90 bg-cyber-panel/95 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1920px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-center shadow-[0_0_15px_rgba(56,189,248,0.15)]">
+          <svg class="w-5 h-5 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" stroke-opacity="0.4" />
+            <circle cx="12" cy="12" r="5" stroke-opacity="0.7" />
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+            <path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-sm sm:text-base tracking-wide text-white">AEGIS <span class="text-sky-400 font-mono font-normal">// DMZ RECON</span></h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              PERIMETER TELEMETRY
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">External Attack Surface &amp; CIDR Block Topology Mapper</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Pills -->
+      <div class="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-800 shadow-inner">
+        <button id="btnModeRadar" onclick="setMode('radar')" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="4" />
+            <line x1="12" y1="12" x2="18.5" y2="5.5" />
+          </svg>
+          <span>Concentric Radar</span>
+        </button>
+        <button id="btnModeHilbert" onclick="setMode('hilbert')" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-400 hover:text-slate-200 border border-transparent">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h4v4H4V6zm12 0h4v4h-4V6zM4 14h4v4H4v-4zm12 0h4v4h-4v-4zM8 8h8M6 10v4m12-4v4m-10 2h8" />
+          </svg>
+          <span>Hilbert IP Space</span>
+        </button>
+      </div>
+
+      <!-- Actions: Import / Reset -->
+      <div class="flex items-center gap-2">
+        <button onclick="openImportModal()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <svg class="w-3.5 h-3.5 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Load JSON/CSV</span>
+        </button>
+        <button onclick="resetDemoData()" title="Restore default multi-CIDR DMZ scan dataset" class="px-2.5 py-1.5 rounded-lg text-xs font-mono text-slate-400 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 transition">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KPI SUMMARY BAR & FILTER CONTROLS -->
+  <section class="border-b border-slate-800/80 bg-cyber-panel/60 px-4 py-3">
+    <div class="max-w-[1920px] mx-auto flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+      
+      <!-- KPI Metrics -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-shrink-0">
+        <div class="bg-cyber-card/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Allocated Space</div>
+            <div id="kpiAllocated" class="text-base sm:text-lg font-mono font-bold text-white">1,024 <span class="text-[11px] font-normal text-slate-400">IPs</span></div>
+          </div>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">/22 EQ</span>
+        </div>
+
+        <div class="bg-cyber-card/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Exposed Hosts</div>
+            <div id="kpiActiveHosts" class="text-base sm:text-lg font-mono font-bold text-sky-400">0</div>
+          </div>
+          <span id="kpiUtilization" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20">0%</span>
+        </div>
+
+        <div class="bg-cyber-card/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Open Services</div>
+            <div id="kpiOpenPorts" class="text-base sm:text-lg font-mono font-bold text-amber-400">0</div>
+          </div>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">PORTS</span>
+        </div>
+
+        <div class="bg-cyber-card/90 border border-rose-500/30 rounded-lg px-3 py-2 flex items-center justify-between gap-3 shadow-[inset_0_0_12px_rgba(244,63,94,0.06)]">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-rose-300/80 font-semibold">Critical / Unproxied</div>
+            <div id="kpiCritical" class="text-base sm:text-lg font-mono font-bold text-rose-400">0</div>
+          </div>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">ALERT</span>
+        </div>
+      </div>
+
+      <!-- Search & Exposure Tier Filters -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Search Input -->
+        <div class="relative flex-grow sm:flex-grow-0 sm:w-64">
+          <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input 
+            id="searchInput" 
+            type="text" 
+            placeholder="Filter IP, CIDR, port (3389), banner..." 
+            class="w-full bg-slate-900/90 border border-slate-700/80 focus:border-sky-500 rounded-lg pl-8 pr-7 py-1.5 text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none transition"
+          />
+          <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs">✕</button>
+        </div>
+
+        <!-- Tier Filter Chips -->
+        <div class="flex flex-wrap items-center gap-1.5" id="tierFilterContainer">
+          <button data-tier="critical" onclick="toggleTierFilter('critical')" class="tier-chip active flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-rose-500/40 bg-rose-500/15 text-rose-300 transition">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span> Critical
+          </button>
+          <button data-tier="elevated" onclick="toggleTierFilter('elevated')" class="tier-chip active flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-amber-500/40 bg-amber-500/15 text-amber-300 transition">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span> Elevated
+          </button>
+          <button data-tier="hardened" onclick="toggleTierFilter('hardened')" class="tier-chip active flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 transition">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span> WAF / Hardened
+          </button>
+          <button data-tier="shadow" onclick="toggleTierFilter('shadow')" class="tier-chip active flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-fuchsia-500/40 bg-fuchsia-500/15 text-fuchsia-300 transition">
+            <span class="w-2 h-2 rounded-full bg-fuchsia-400"></span> Shadow IT
+          </button>
+          <button id="btnToggleDarkSpace" data-tier="dark" onclick="toggleTierFilter('dark')" class="tier-chip active flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-slate-600/60 bg-slate-800/80 text-slate-300 transition">
+            <span class="w-2 h-2 rounded-full bg-slate-600"></span> Dark Space
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- MAIN WORKSPACE: CANVAS STAGE + INSPECTOR DRAWER -->
+  <main class="flex-1 max-w-[1920px] w-full mx-auto flex flex-col lg:flex-row overflow-hidden">
+    
+    <!-- LEFT / CENTER INTERACTIVE VISUALIZATION CANVAS -->
+    <div class="flex-1 flex flex-col relative grid-bg min-h-[540px] lg:min-h-[calc(100vh-142px)]">
+      
+      <!-- Canvas Floating Overlay Toolbar -->
+      <div class="p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 z-10 pointer-events-none">
+        <!-- Mode Context Title & Subtitle -->
+        <div class="bg-cyber-panel/90 backdrop-blur-md border border-slate-800/90 rounded-xl px-3.5 py-2 pointer-events-auto shadow-lg">
+          <div class="flex items-center gap-2">
+            <span id="vizBadge" class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+            <h2 id="vizTitle" class="text-xs sm:text-sm font-semibold text-white">Concentric Blast-Radius Radar</h2>
+          </div>
+          <p id="vizSubtitle" class="text-[11px] text-slate-400 mt-0.5">Outer Ring = Raw Internet Exposure • Inner Ring = WAF/CDN Hardened • Sectors = CIDR Allocations</p>
+        </div>
+
+        <!-- Mode-Specific Overlay Toggles -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <!-- Radar-specific toggle -->
+          <label id="toggleCorrelationsWrap" class="flex items-center gap-2 bg-cyber-panel/90 backdrop-blur-md border border-slate-800/90 hover:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-300 cursor-pointer shadow-lg select-none">
+            <input id="chkCorrelations" type="checkbox" checked onchange="requestRender()" class="accent-sky-400 rounded cursor-pointer" />
+            <span>Cert &amp; WAF Bypass Links</span>
+          </label>
+
+          <!-- Hilbert-specific toggle -->
+          <label id="toggleHilbertPathWrap" class="hidden flex items-center gap-2 bg-cyber-panel/90 backdrop-blur-md border border-slate-800/90 hover:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-300 cursor-pointer shadow-lg select-none">
+            <input id="chkHilbertPath" type="checkbox" checked onchange="requestRender()" class="accent-sky-400 rounded cursor-pointer" />
+            <span>Space-Filling Curve Path</span>
+          </label>
+
+          <!-- CIDR Selector Dropdown -->
+          <select id="cidrSelect" onchange="requestRender()" class="bg-cyber-panel/90 backdrop-blur-md border border-slate-800/90 hover:border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none shadow-lg cursor-pointer">
+            <option value="ALL">All DMZ CIDRs (4x /24)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Canvas Container -->
+      <div id="canvasWrapper" class="flex-1 relative w-full h-full flex items-center justify-center overflow-hidden">
+        <canvas id="dmzCanvas" class="block w-full h-full cursor-crosshair"></canvas>
+
+        <!-- Floating Hover Tooltip -->
+        <div id="hoverTooltip" class="hidden fixed z-40 pointer-events-none bg-slate-950/95 backdrop-blur-md border border-slate-700/90 rounded-xl p-3 shadow-2xl max-w-xs text-xs transition-opacity duration-75">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+
+      <!-- Bottom Legend Bar -->
+      <div class="px-4 py-2.5 bg-cyber-panel/85 backdrop-blur-md border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-400 z-10">
+        <div id="legendLeft" class="flex flex-wrap items-center gap-4">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]"></span> Raw / Unproxied Critical</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#f59e0b]"></span> Standard Exposed Service</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#06b6d4]"></span> WAF / CDN Hardened</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-fuchsia-500 shadow-[0_0_8px_#d946ef]"></span> Shadow IT / Rogue Host</span>
+        </div>
+        <div class="font-mono text-[10px] text-slate-500">
+          CLICK ANY NODE OR IP CELL FOR FULL TELEMETRY
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT-HAND HOST & SCAN INSPECTOR DRAWER -->
+    <aside class="w-full lg:w-[410px] xl:w-[440px] border-t lg:border-t-0 lg:border-l border-slate-800/90 bg-cyber-panel flex flex-col flex-shrink-0 max-h-[650px] lg:max-h-[calc(100vh-142px)]">
+      
+      <!-- Drawer Header -->
+      <div class="px-4 py-3 border-b border-slate-800/90 flex items-center justify-between bg-slate-900/40">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Host &amp; Scan Telemetry</h3>
+        </div>
+        <span id="inspectorStatusBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400">NO TARGET SELECTED</span>
+      </div>
+
+      <!-- Scrollable Telemetry Content -->
+      <div id="inspectorBody" class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Populated dynamically on load with a high-priority finding or placeholder -->
+      </div>
+
+      <!-- Quick Priority Findings List (Bottom of Drawer) -->
+      <div class="border-t border-slate-800/90 bg-slate-950/50 p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">High-Priority Perimeter Findings</span>
+          <span id="findingsCount" class="text-[10px] font-mono text-rose-400">0 ALERTS</span>
+        </div>
+        <div id="priorityList" class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- IMPORT CUSTOM JSON/CSV MODAL -->
+  <div id="importModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-cyber-panel border border-slate-700 rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Import External Scan Dataset (CSV or JSON)</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Paste Nmap/Shodan/Censys scan rows to immediately rebuild both visualizations.</p>
+        </div>
+        <button onclick="closeImportModal()" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-medium text-slate-300">Format: <code class="text-sky-400 font-mono">ip, cidr, port, service, risk</code> or JSON array</span>
+          <div class="flex gap-2">
+            <button onclick="fillSampleCSV()" class="text-[11px] font-mono px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700">Load Sample CSV</button>
+            <button onclick="fillSampleJSON()" class="text-[11px] font-mono px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700">Load Sample JSON</button>
+          </div>
+        </div>
+
+        <textarea id="importTextarea" rows="10" class="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-xl p-3 font-mono text-xs text-slate-200 focus:outline-none" placeholder="ip,cidr,port,service,risk&#10;203.0.112.14,203.0.112.0/24,3389,Microsoft RDP,critical&#10;203.0.113.45,203.0.113.0/24,443,Cloudflare WAF,hardened"></textarea>
+
+        <div id="importError" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2 font-mono"></div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-900/50 flex items-center justify-end gap-2">
+        <button onclick="closeImportModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Cancel</button>
+        <button onclick="processImportData()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition shadow-lg shadow-sky-500/20">Visualize Scan Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APPLICATION LOGIC -->
+  <script>
+    /**
+     * ============================================================================
+     * 1. RICH DEFAULT DMZ EXTERNAL SCAN DATASET
+     * ============================================================================
+     * Spans four /24 blocks (203.0.112.0/24 - 203.0.115.0/24 = 1,024 IPs, a contiguous /22)
+     * mapped across distinct architectural zones so both the Concentric Radar and
+     * the 32x32 Hilbert Curve Space-Filling Map showcase rich, realistic perimeter telemetry.
+     */
+    const DEFAULT_CIDR_META = [
+      {
+        cidr: '203.0.112.0/24',
+        baseInt: ipToInt('203.0.112.0'),
+        label: 'On-Prem Edge DMZ',
+        shortLabel: 'ON-PREM EDGE',
+        asn: 'AS64512 // CORP-PRIMARY-NET',
+        color: '#38bdf8',
+        sectorIndex: 0
+      },
+      {
+        cidr: '203.0.113.0/24',
+        baseInt: ipToInt('203.0.113.0'),
+        label: 'Cloud WAF & CDN Edge',
+        shortLabel: 'CLOUD WAF/CDN',
+        asn: 'AS13335 // CLOUDFLARE-EDGE',
+        color: '#06b6d4',
+        sectorIndex: 1
+      },
+      {
+        cidr: '203.0.114.0/24',
+        baseInt: ipToInt('203.0.114.0'),
+        label: 'AWS / Azure Cloud DMZ',
+        shortLabel: 'AWS / AZURE',
+        asn: 'AS16509 // AMAZON-AWS-SYD',
+        color: '#f59e0b',
+        sectorIndex: 2
+      },
+      {
+        cidr: '203.0.115.0/24',
+        baseInt: ipToInt('203.0.115.0'),
+        label: 'Legacy & Partner Extranet',
+        shortLabel: 'LEGACY / PARTNER',
+        asn: 'AS64519 // PARTNER-TRANSIT',
+        color: '#d946ef',
+        sectorIndex: 3
+      }
+    ];
+
+    const DEFAULT_SCAN_HOSTS = [
+      // --- 203.0.112.0/24: On-Prem Edge DMZ ---
+      {
+        ip: '203.0.112.10',
+        cidr: '203.0.112.0/24',
+        tier: 'hardened',
+        role: 'Primary Ingress Reverse Proxy',
+        ptr: 'edge-gw01.corp.example.com',
+        asn: 'AS64512 // CORP-PRIMARY-NET',
+        cert: { cn: '*.corp.example.com', issuer: 'DigiCert TLS RSA SHA256', expires: '2027-04-18', valid: true, sharedGroup: 'wildcard-corp' },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'HTTPS / TLS 1.3', banner: 'nginx/1.26.1 (Hardened WAF)', risk: 'low' }
+        ],
+        findings: ['TLS 1.3 enforced with HSTS preload', 'Strict geo-fencing and bot mitigation active']
+      },
+      {
+        ip: '203.0.112.11',
+        cidr: '203.0.112.0/24',
+        tier: 'hardened',
+        role: 'Secondary Ingress Reverse Proxy',
+        ptr: 'edge-gw02.corp.example.com',
+        asn: 'AS64512 // CORP-PRIMARY-NET',
+        cert: { cn: '*.corp.example.com', issuer: 'DigiCert TLS RSA SHA256', expires: '2027-04-18', valid: true, sharedGroup: 'wildcard-corp' },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'HTTPS / TLS 1.3', banner: 'nginx/1.26.1 (Hardened WAF)', risk: 'low' }
+        ],
+        findings: ['HA standby ingress node matching primary security posture']
+      },
+      {
+        ip: '203.0.112.24',
+        cidr: '203.0.112.0/24',
+        tier: 'elevated',
+        role: 'Corporate VPN Concentrator',
+        ptr: 'vpn-syd.corp.example.com',
+        asn: 'AS64512 // CORP-PRIMARY-NET',
+        cert: { cn: 'vpn-syd.corp.example.com', issuer: 'DigiCert TLS RSA SHA256', expires: '2027-01-12', valid: true },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'SSL VPN Portal', banner: 'Palo Alto GlobalProtect', risk: 'medium' },
+          { port: 500, proto: 'UDP', service: 'ISAKMP / IKEv2', banner: 'IPsec VPN Gateway', risk: 'low' },
+          { port: 4500, proto: 'UDP', service: 'IPsec NAT-T', banner: 'IPsec NAT Traversal', risk: 'low' }
+        ],
+        findings: ['SSL VPN portal externally reachable — verify latest PAN-OS hotfix level']
+      },
+      {
+        ip: '203.0.112.25',
+        cidr: '203.0.112.0/24',
+        tier: 'elevated',
+        role: 'Inbound SMTP Mail Relay',
+        ptr: 'mx1.corp.example.com',
+        asn: 'AS64512 // CORP-PRIMARY-NET',
+        cert: { cn: 'mx1.corp.example.com', issuer: "Let's Encrypt R3", expires: '2027-02-01', valid: true },
+        ports: [
+          { port: 25, proto: 'TCP', service: 'SMTP', banner: 'Postfix ESMTP (STARTTLS)', risk: 'medium' },
+          { port: 587, proto: 'TCP', service: 'SMTP Submission', banner: 'Postfix ESMTP Auth', risk: 'medium' }
+        ],
+        findings: ['STARTTLS supported; SPF/DMARC strict reject policy verified']
+      },
+      {
+        ip: '203.0.112.42',
+        cidr: '203.0.112.0/24',
+        tier: 'critical',
+        role: 'Unproxied Origin Web Server',
+        ptr: 'origin-app01.corp.example.com',
+        asn: 'AS64512 // CORP-PRIMARY-NET',
+        cert: { cn: '*.corp.example.com', issuer: 'DigiCert TLS RSA SHA256', expires: '2027-04-18', valid: true, sharedGroup: 'wildcard-corp' },
+        bypassTarget: '203.0.113.10',
+        ports: [
+          { port: 80, proto: 'TCP', service: 'HTTP', banner: 'Apache/2.4.52 (Ubuntu)', risk: 'high' },
+          { port: 443, proto: 'TCP', service: 'HTTPS', banner: 'Apache/2.4.52 (Ubuntu)', risk: 'medium' },
+          { port: 22, proto: 'TCP', service: 'SSH', banner: 'OpenSSH 8.9p1 Ubuntu', risk: 'high' },
+          { port: 8443, proto: 'TCP', service: 'Tomcat Manager', banner: 'Apache Tomcat/9.0.65', risk: 'critical' }
+        ],
+        findings: [
+          'CRITICAL: Origin IP responds directly to Host header, bypassing Cloudflare WAF (203.0.113.10)',
+          'Exposed SSH (TCP/22) and Tomcat management interface (TCP/8443) on public perimeter'
+        ]
+      },
+      {
+        ip: '203.0.112.88',
+        cidr: '203.0.112.0/24',
+        tier: 'critical',
+        role: 'Legacy Jump Bastion',
+        ptr: 'bastion-win02.corp.example.com',
+        asn: 'AS64512 // CORP-PRIMARY-NET',
+        cert: { cn: 'WIN-DMZ-JUMP02', issuer: 'Self-Signed Root', expires: '2025-11-04', valid: false },
+        ports: [
+          { port: 3389, proto: 'TCP', service: 'Microsoft RDP', banner: 'CredSSP / NLA Enabled (Win Server 2019)', risk: 'critical' },
+          { port: 5985, proto: 'TCP', service: 'WinRM HTTP', banner: 'Microsoft HTTPAPI httpd 2.0', risk: 'high' }
+        ],
+        findings: [
+          'CRITICAL: Raw RDP (TCP/3389) & WinRM (TCP/5985) exposed directly to internet',
+          'Expired self-signed TLS certificate detected on RDP listener'
+        ]
+      },
+      {
+        ip: '203.0.112.140',
+        cidr: '203.0.112.0/24',
+        tier: 'shadow',
+        role: 'Unregistered Dev Kubernetes Node',
+        ptr: 'No PTR Record',
+        asn: 'AS64512 // CORP-PRIMARY-NET',
+        cert: { cn: 'kubernetes-ingress-controller', issuer: 'Acme Co Self-Signed', expires: '2026-08-19', valid: false },
+        ports: [
+          { port: 6443, proto: 'TCP', service: 'Kubernetes API', banner: 'k8s-apiserver v1.28', risk: 'critical' },
+          { port: 10250, proto: 'TCP', service: 'Kubelet API', banner: 'Kubelet HTTPS', risk: 'high' },
+          { port: 30080, proto: 'TCP', service: 'NodePort HTTP', banner: 'Envoy Proxy', risk: 'medium' }
+        ],
+        findings: [
+          'SHADOW IT: IP not registered in CMDB; exposes Kubernetes API (6443) externally',
+          'Default self-signed Kubernetes ingress certificate'
+        ]
+      },
+
+      // --- 203.0.113.0/24: Cloud WAF & CDN Edge ---
+      {
+        ip: '203.0.113.10',
+        cidr: '203.0.113.0/24',
+        tier: 'hardened',
+        role: 'Production Portal WAF Endpoint',
+        ptr: 'waf-prod-01.cdn.example.com',
+        asn: 'AS13335 // CLOUDFLARE-EDGE',
+        cert: { cn: '*.corp.example.com', issuer: 'Cloudflare Inc ECC CA-3', expires: '2027-06-15', valid: true, sharedGroup: 'wildcard-corp' },
+        ports: [
+          { port: 80, proto: 'TCP', service: 'HTTP Redirect', banner: 'cloudflare (301 -> HTTPS)', risk: 'low' },
+          { port: 443, proto: 'TCP', service: 'HTTPS / HTTP3', banner: 'cloudflare WAF + DDoS Shield', risk: 'low' }
+        ],
+        findings: ['Protected by managed WAF ruleset & L7 DDoS mitigation', 'Warning: Origin server 203.0.112.42 lacks firewall allowlist restriction']
+      },
+      {
+        ip: '203.0.113.11',
+        cidr: '203.0.113.0/24',
+        tier: 'hardened',
+        role: 'Customer API Gateway Edge',
+        ptr: 'api-edge.cdn.example.com',
+        asn: 'AS13335 // CLOUDFLARE-EDGE',
+        cert: { cn: 'api.corp.example.com', issuer: 'Cloudflare Inc ECC CA-3', expires: '2027-06-15', valid: true },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'HTTPS / mTLS', banner: 'cloudflare API Shield', risk: 'low' }
+        ],
+        findings: ['mTLS client certificate validation enforced at CDN edge']
+      },
+      {
+        ip: '203.0.113.12',
+        cidr: '203.0.113.0/24',
+        tier: 'hardened',
+        role: 'Static Assets & Docs CDN',
+        ptr: 'docs-edge.cdn.example.com',
+        asn: 'AS13335 // CLOUDFLARE-EDGE',
+        cert: { cn: 'docs.corp.example.com', issuer: 'Cloudflare Inc ECC CA-3', expires: '2027-06-15', valid: true },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'HTTPS / QUIC', banner: 'cloudflare', risk: 'low' }
+        ],
+        findings: ['Read-only edge cache; zero origin exposure']
+      },
+      {
+        ip: '203.0.113.50',
+        cidr: '203.0.113.0/24',
+        tier: 'elevated',
+        role: 'Auth & SSO Federation Edge',
+        ptr: 'sso.corp.example.com',
+        asn: 'AS13335 // CLOUDFLARE-EDGE',
+        cert: { cn: 'sso.corp.example.com', issuer: 'DigiCert Global G2', expires: '2027-03-22', valid: true },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'HTTPS / OIDC', banner: 'Okta / Edge Proxy', risk: 'medium' }
+        ],
+        findings: ['High-value identity provider endpoint; rate limiting active']
+      },
+
+      // --- 203.0.114.0/24: AWS / Azure Cloud DMZ ---
+      {
+        ip: '203.0.114.15',
+        cidr: '203.0.114.0/24',
+        tier: 'hardened',
+        role: 'AWS ALB Ingress (Microservices)',
+        ptr: 'ec2-203-0-114-15.ap-southeast-2.compute.amazonaws.com',
+        asn: 'AS16509 // AMAZON-AWS-SYD',
+        cert: { cn: '*.cloud.example.com', issuer: 'Amazon RSA 2048 M02', expires: '2027-05-10', valid: true, sharedGroup: 'wildcard-cloud' },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'HTTPS', banner: 'awselb/2.0 (AWS WAF Attached)', risk: 'low' }
+        ],
+        findings: ['AWS WAFv2 ACL attached with OWASP Top 10 rule group']
+      },
+      {
+        ip: '203.0.114.33',
+        cidr: '203.0.114.0/24',
+        tier: 'elevated',
+        role: 'SFTP Partner File Drop',
+        ptr: 'sftp-cloud.cloud.example.com',
+        asn: 'AS16509 // AMAZON-AWS-SYD',
+        cert: { cn: 'N/A (SSH Host Key)', issuer: 'ED25519 Fingerprint', expires: 'N/A', valid: true },
+        ports: [
+          { port: 22, proto: 'TCP', service: 'SFTP / SSH', banner: 'AWS Transfer Family / OpenSSH 9.0', risk: 'medium' }
+        ],
+        findings: ['Key-based authentication only; password auth disabled']
+      },
+      {
+        ip: '203.0.114.79',
+        cidr: '203.0.114.0/24',
+        tier: 'critical',
+        role: 'Unrestricted ElasticSearch / Kibana',
+        ptr: 'ec2-203-0-114-79.ap-southeast-2.compute.amazonaws.com',
+        asn: 'AS16509 // AMAZON-AWS-SYD',
+        cert: { cn: '*.cloud.example.com', issuer: 'Amazon RSA 2048 M02', expires: '2027-05-10', valid: true, sharedGroup: 'wildcard-cloud' },
+        ports: [
+          { port: 9200, proto: 'TCP', service: 'Elasticsearch REST', banner: 'Elasticsearch 7.17.3 (HTTP)', risk: 'critical' },
+          { port: 5601, proto: 'TCP', service: 'Kibana Dashboard', banner: 'Kibana / Node.js', risk: 'critical' },
+          { port: 22, proto: 'TCP', service: 'SSH', banner: 'OpenSSH 8.2p1', risk: 'high' }
+        ],
+        findings: [
+          'CRITICAL: Elasticsearch API (9200) and Kibana (5601) exposed to 0.0.0.0/0 via overly permissive Security Group',
+          'Shares *.cloud.example.com certificate with production ALB'
+        ]
+      },
+      {
+        ip: '203.0.114.112',
+        cidr: '203.0.114.0/24',
+        tier: 'elevated',
+        role: 'Staging GraphQL API',
+        ptr: 'staging-api.cloud.example.com',
+        asn: 'AS16509 // AMAZON-AWS-SYD',
+        cert: { cn: '*.cloud.example.com', issuer: 'Amazon RSA 2048 M02', expires: '2027-05-10', valid: true, sharedGroup: 'wildcard-cloud' },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'HTTPS GraphQL', banner: 'nginx/1.24.0', risk: 'medium' },
+          { port: 8080, proto: 'TCP', service: 'HTTP Metrics', banner: 'Prometheus Exporter', risk: 'medium' }
+        ],
+        findings: ['GraphQL introspection enabled on staging endpoint; Prometheus metrics port 8080 reachable']
+      },
+      {
+        ip: '203.0.114.201',
+        cidr: '203.0.114.0/24',
+        tier: 'shadow',
+        role: 'Marketing Microsite (Shadow Cloud)',
+        ptr: 'ec2-203-0-114-201.ap-southeast-2.compute.amazonaws.com',
+        asn: 'AS16509 // AMAZON-AWS-SYD',
+        cert: { cn: 'promo2026.example.com', issuer: "Let's Encrypt R3", expires: '2026-12-28', valid: true },
+        ports: [
+          { port: 80, proto: 'TCP', service: 'HTTP', banner: 'Apache/2.4.41 (WordPress 6.1)', risk: 'high' },
+          { port: 443, proto: 'TCP', service: 'HTTPS', banner: 'Apache/2.4.41 (WordPress 6.1)', risk: 'medium' },
+          { port: 22, proto: 'TCP', service: 'SSH', banner: 'OpenSSH 7.6p1 Ubuntu', risk: 'high' }
+        ],
+        findings: [
+          'SHADOW IT: Agency-deployed WordPress instance outside corporate WAF',
+          'Outdated OpenSSH 7.6p1 and unpatched WordPress plugins detected'
+        ]
+      },
+
+      // --- 203.0.115.0/24: Legacy & Partner Extranet ---
+      {
+        ip: '203.0.115.8',
+        cidr: '203.0.115.0/24',
+        tier: 'elevated',
+        role: 'Partner EDI AS2 Gateway',
+        ptr: 'edi-gw.partner.example.com',
+        asn: 'AS64519 // PARTNER-TRANSIT',
+        cert: { cn: 'edi-gw.partner.example.com', issuer: 'GlobalSign RSA OV SSL', expires: '2027-01-30', valid: true },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'HTTPS AS2', banner: 'IBM Sterling B2B Integrator', risk: 'medium' },
+          { port: 8443, proto: 'TCP', service: 'AS2 Async MDN', banner: 'IBM Sterling HTTPS', risk: 'medium' }
+        ],
+        findings: ['Restricted to partner IP allowlist for payload submission, banner visible globally']
+      },
+      {
+        ip: '203.0.115.19',
+        cidr: '203.0.115.0/24',
+        tier: 'critical',
+        role: 'Deprecated Windows IIS & FTP Server',
+        ptr: 'legacy-ftp.partner.example.com',
+        asn: 'AS64519 // PARTNER-TRANSIT',
+        cert: { cn: 'legacy-ftp.partner.example.com', issuer: 'Corp Internal CA', expires: '2024-09-12', valid: false },
+        ports: [
+          { port: 21, proto: 'TCP', service: 'FTP (Cleartext)', banner: 'Microsoft FTP Service', risk: 'critical' },
+          { port: 80, proto: 'TCP', service: 'HTTP', banner: 'Microsoft-IIS/8.5', risk: 'high' },
+          { port: 445, proto: 'TCP', service: 'SMB / CIFS', banner: 'Windows Server 2012 R2 SMBv2', risk: 'critical' }
+        ],
+        findings: [
+          'CRITICAL: Exposed SMB (TCP/445) and cleartext FTP (TCP/21) on end-of-life Windows Server 2012 R2',
+          'Certificate expired >2 years ago; immediate decommissioning recommended'
+        ]
+      },
+      {
+        ip: '203.0.115.64',
+        cidr: '203.0.115.0/24',
+        tier: 'elevated',
+        role: 'External DNS Authoritative NS1',
+        ptr: 'ns1.corp.example.com',
+        asn: 'AS64519 // PARTNER-TRANSIT',
+        cert: { cn: 'N/A (DNSSEC)', issuer: 'DNSSEC RSA-SHA256', expires: 'N/A', valid: true },
+        ports: [
+          { port: 53, proto: 'UDP', service: 'DNS', banner: 'BIND 9.18.24', risk: 'low' },
+          { port: 53, proto: 'TCP', service: 'DNS Zone/TCP', banner: 'BIND 9.18.24', risk: 'low' }
+        ],
+        findings: ['AXFR zone transfers properly denied; DNSSEC signed']
+      },
+      {
+        ip: '203.0.115.199',
+        cidr: '203.0.115.0/24',
+        tier: 'shadow',
+        role: 'Rogue IoT / Out-of-Band BMC',
+        ptr: 'No PTR Record',
+        asn: 'AS64519 // PARTNER-TRANSIT',
+        cert: { cn: 'iDRAC-9X82K1', issuer: 'Dell Inc. Self-Signed', expires: '2029-01-01', valid: false },
+        ports: [
+          { port: 443, proto: 'TCP', service: 'Dell iDRAC9 Web', banner: 'iDRAC9 BMC Interface', risk: 'critical' },
+          { port: 623, proto: 'UDP', service: 'IPMI RMCP+', banner: 'IPMI v2.0 RAKP', risk: 'critical' }
+        ],
+        findings: [
+          'SHADOW IT / CRITICAL: Server BMC (Dell iDRAC9 + IPMI UDP/623) directly routable on public IP',
+          'High risk of out-of-band hardware takeover'
+        ]
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * 2. APPLICATION STATE & HELPERS
+     * ============================================================================
+     */
+    let state = {
+      mode: 'radar', // 'radar' | 'hilbert'
+      hosts: JSON.parse(JSON.stringify(DEFAULT_SCAN_HOSTS)),
+      cidrMeta: JSON.parse(JSON.stringify(DEFAULT_CIDR_META)),
+      selectedIp: '203.0.112.42', // Pre-select an interesting finding on load
+      hoveredItem: null,
+      searchQuery: '',
+      activeTiers: new Set(['critical', 'elevated', 'hardened', 'shadow', 'dark']),
+      renderedNodes: [], // Hitboxes for Radar mode
+      hilbertGrid: [],   // Hitboxes for Hilbert mode
+      hilbertOrder: 5,   // 2^5 = 32 -> 32x32 = 1024 IPs
+      baseNetworkInt: ipToInt('203.0.112.0')
+    };
+
+    const TIER_STYLES = {
+      critical: {
+        label: 'Critical / Unproxied',
+        color: '#f43f5e',
+        glow: 'rgba(244, 63, 94, 0.55)',
+        bgClass: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+        ringRadiusRatio: 0.84
+      },
+      shadow: {
+        label: 'Shadow IT / Rogue Host',
+        color: '#d946ef',
+        glow: 'rgba(217, 70, 239, 0.55)',
+        bgClass: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40',
+        ringRadiusRatio: 0.76
+      },
+      elevated: {
+        label: 'Standard Exposed Service',
+        color: '#f59e0b',
+        glow: 'rgba(245, 158, 11, 0.45)',
+        bgClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+        ringRadiusRatio: 0.54
+      },
+      hardened: {
+        label: 'WAF / CDN Hardened',
+        color: '#06b6d4',
+        glow: 'rgba(6, 182, 212, 0.45)',
+        bgClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
+        ringRadiusRatio: 0.28
+      },
+      dark: {
+        label: 'Dark / Unallocated IP',
+        color: '#131d31',
+        glow: 'transparent',
+        bgClass: 'bg-slate-800 text-slate-400 border-slate-700',
+        ringRadiusRatio: 0.95
+      }
+    };
+
+    function ipToInt(ip) {
+      const parts = ip.trim().split('.').map(Number);
+      if (parts.length !== 4 || parts.some(n => isNaN(n) || n < 0 || n > 255)) return 0;
+      return ((parts[0] << 24) >>> 0) + ((parts[1] << 16) >>> 0) + ((parts[2] << 8) >>> 0) + (parts[3] >>> 0);
+    }
+
+    function intToIp(int) {
+      return [
+        (int >>> 24) & 255,
+        (int >>> 16) & 255,
+        (int >>> 8) & 255,
+        int & 255
+      ].join('.');
+    }
+
+    /**
+     * ============================================================================
+     * 3. HILBERT CURVE MATHEMATICAL MAPPING (d -> (x, y) on N x N Grid)
+     * ============================================================================
+     */
+    function d2xy(n, d) {
+      let rx, ry, s, t = d;
+      let x = 0;
+      let y = 0;
+      for (s = 1; s < n; s *= 2) {
+        rx = 1 & (t / 2);
+        ry = 1 & (t ^ rx);
+        if (ry === 0) {
+          if (rx === 1) {
+            x = s - 1 - x;
+            y = s - 1 - y;
+          }
+          const tmp = x;
+          x = y;
+          y = tmp;
+        }
+        x += s * rx;
+        y += s * ry;
+        t = Math.floor(t / 4);
+      }
+      return { x, y };
+    }
+
+    /**
+     * ============================================================================
+     * 4. FILTERING & KPI COMPUTATION
+     * ============================================================================
+     */
+    function getFilteredHosts() {
+      const selectedCidr = document.getElementById('cidrSelect').value;
+      const q = state.searchQuery.trim().toLowerCase();
+
+      return state.hosts.filter(h => {
+        if (!state.activeTiers.has(h.tier)) return false;
+        if (selectedCidr !== 'ALL' && h.cidr !== selectedCidr) return false;
+        if (!q) return true;
+
+        const matchIp = h.ip.toLowerCase().includes(q);
+        const matchCidr = h.cidr.toLowerCase().includes(q);
+        const matchRole = (h.role || '').toLowerCase().includes(q);
+        const matchPtr = (h.ptr || '').toLowerCase().includes(q);
+        const matchPort = h.ports.some(p =>
+          String(p.port).includes(q) ||
+          p.service.toLowerCase().includes(q) ||
+          p.banner.toLowerCase().includes(q)
+        );
+        return matchIp || matchCidr || matchRole || matchPtr || matchPort;
+      });
+    }
+
+    function updateDashboardStats() {
+      const totalAllocated = state.cidrMeta.length * 256;
+      const activeCount = state.hosts.length;
+      const totalPorts = state.hosts.reduce((acc, h) => acc + h.ports.length, 0);
+      const criticalHosts = state.hosts.filter(h => h.tier === 'critical' || h.tier === 'shadow');
+
+      document.getElementById('kpiAllocated').innerHTML = `${totalAllocated.toLocaleString()} <span class="text-[11px] font-normal text-slate-400">IPs</span>`;
+      document.getElementById('kpiActiveHosts').textContent = activeCount;
+      document.getElementById('kpiUtilization').textContent = `${((activeCount / totalAllocated) * 100).toFixed(1)}% ACTIVE`;
+      document.getElementById('kpiOpenPorts').textContent = totalPorts;
+      document.getElementById('kpiCritical').textContent = criticalHosts.length;
+
+      // Populate CIDR dropdown
+      const cidrSelect = document.getElementById('cidrSelect');
+      const prevVal = cidrSelect.value;
+      cidrSelect.innerHTML = `<option value="ALL">All DMZ CIDRs (${state.cidrMeta.length}x /24)</option>`;
+      state.cidrMeta.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.cidr;
+        opt.textContent = `${c.cidr} — ${c.shortLabel}`;
+        cidrSelect.appendChild(opt);
+      });
+      if ([...cidrSelect.options].some(o => o.value === prevVal)) {
+        cidrSelect.value = prevVal;
+      }
+
+      // Populate Priority Findings Quick List
+      const priorityList = document.getElementById('priorityList');
+      document.getElementById('findingsCount').textContent = `${criticalHosts.length} ALERTS`;
+      priorityList.innerHTML = '';
+
+      criticalHosts.forEach(host => {
+        const isSelected = host.ip === state.selectedIp;
+        const badgeColor = host.tier === 'critical' ? 'text-rose-400 bg-rose-500/15 border-rose-500/30' : 'text-fuchsia-400 bg-fuchsia-500/15 border-fuchsia-500/30';
+        const btn = document.createElement('button');
+        btn.className = `w-full text-left px-2.5 py-1.5 rounded-lg border transition flex items-center justify-between gap-2 ${
+          isSelected
+            ? 'bg-sky-500/15 border-sky-500/50 text-white'
+            : 'bg-slate-900/80 border-slate-800/90 hover:border-slate-700 text-slate-300'
+        }`;
+        btn.onclick = () => selectIp(host.ip);
+        btn.innerHTML = `
+          <div class="truncate">
+            <div class="font-mono text-[11px] font-semibold text-white">${host.ip}</div>
+            <div class="text-[10px] text-slate-400 truncate">${host.role}</div>
+          </div>
+          <span class="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${badgeColor}">${host.tier}</span>
+        `;
+        priorityList.appendChild(btn);
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 5. HOST & SCAN INSPECTOR PANEL RENDERING
+     * ============================================================================
+     */
+    function selectIp(ip) {
+      state.selectedIp = ip;
+      renderInspector();
+      updateDashboardStats();
+      requestRender();
+    }
+
+    function renderInspector() {
+      const container = document.getElementById('inspectorBody');
+      const statusBadge = document.getElementById('inspectorStatusBadge');
+
+      if (!state.selectedIp) {
+        statusBadge.textContent = 'NO TARGET SELECTED';
+        statusBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400';
+        container.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center py-12 px-4 text-slate-500">
+            <svg class="w-10 h-10 mb-3 text-slate-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="12" r="9" />
+              <path stroke-linecap="round" d="M12 8v4l3 3" />
+            </svg>
+            <p class="text-xs font-medium text-slate-400">Select any host node or IP block on the canvas</p>
+            <p class="text-[11px] mt-1">Inspect exposed ports, service banners, TLS certificates, and WAF bypass paths.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const host = state.hosts.find(h => h.ip === state.selectedIp);
+
+      // Handle Dark / Unallocated IP click on Hilbert Map
+      if (!host) {
+        const ipInt = ipToInt(state.selectedIp);
+        const cidrObj = state.cidrMeta.find(c => ipInt >= c.baseInt && ipInt < c.baseInt + 256);
+        statusBadge.textContent = 'DARK / UNALLOCATED';
+        statusBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700';
+
+        container.innerHTML = `
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-lg font-bold text-slate-200">${state.selectedIp}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">NO RESPONSE</span>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              This IP address sits inside <span class="font-mono text-sky-400">${cidrObj ? cidrObj.cidr : 'Allocated DMZ Space'}</span> and showed zero responsive TCP/UDP services during external reconnaissance.
+            </p>
+            <div class="pt-2 border-t border-slate-800/80 grid grid-cols-2 gap-2 text-[11px]">
+              <div>
+                <span class="text-slate-500 block">Routing Segment</span>
+                <span class="font-mono text-slate-300">${cidrObj ? cidrObj.label : 'External DMZ'}</span>
+              </div>
+              <div>
+                <span class="text-slate-500 block">ASN / Provider</span>
+                <span class="font-mono text-slate-300">${cidrObj ? cidrObj.asn.split('//')[0] : 'AS64512'}</span>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const tierStyle = TIER_STYLES[host.tier] || TIER_STYLES.elevated;
+      statusBadge.textContent = host.tier.toUpperCase();
+      statusBadge.className = `text-[10px] font-mono font-semibold px-2 py-0.5 rounded border ${tierStyle.bgClass}`;
+
+      const portsHtml = host.ports.map(p => {
+        const riskColors = {
+          critical: 'text-rose-400 bg-rose-500/15 border-rose-500/30',
+          high: 'text-orange-400 bg-orange-500/15 border-orange-500/30',
+          medium: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
+          low: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30'
+        };
+        const rClass = riskColors[p.risk] || riskColors.medium;
+        return `
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg p-2.5 flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-bold text-white">${p.port}/${p.proto}</span>
+                <span class="text-xs font-medium text-sky-300">${p.service}</span>
+              </div>
+              <div class="font-mono text-[11px] text-slate-400 mt-1">${p.banner}</div>
+            </div>
+            <span class="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border flex-shrink-0 ${rClass}">${p.risk}</span>
+          </div>
+        `;
+      }).join('');
+
+      const findingsHtml = (host.findings || []).map(f => `
+        <li class="flex items-start gap-2 text-xs text-slate-300 leading-snug">
+          <span class="text-sky-400 mt-0.5">▹</span>
+          <span>${f}</span>
+        </li>
+      `).join('');
+
+      container.innerHTML = `
+        <!-- Host Identity Card -->
+        <div class="bg-cyber-card border border-slate-800 rounded-xl p-3.5 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full" style="background:${tierStyle.color}; box-shadow: 0 0 8px ${tierStyle.color}"></span>
+                <h4 class="font-mono text-base sm:text-lg font-bold text-white tracking-tight">${host.ip}</h4>
+              </div>
+              <p class="text-xs font-medium text-slate-300 mt-0.5">${host.role}</p>
+            </div>
+            <span class="font-mono text-[11px] px-2 py-1 rounded bg-slate-900 border border-slate-700/80 text-sky-300">${host.cidr}</span>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
+            <div class="flex justify-between gap-2">
+              <span class="text-slate-500">Reverse DNS (PTR):</span>
+              <span class="font-mono text-slate-200 truncate">${host.ptr || 'No PTR Record'}</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-slate-500">ASN / Network:</span>
+              <span class="font-mono text-slate-200 truncate">${host.asn}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TLS / SSL Certificate Telemetry -->
+        <div class="bg-cyber-card border border-slate-800 rounded-xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">TLS / X.509 Certificate</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded ${host.cert?.valid ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'}">
+              ${host.cert?.valid ? 'VALID CHAIN' : 'UNTRUSTED / EXPIRED'}
+            </span>
+          </div>
+          <div class="space-y-1 text-[11px] font-mono">
+            <div class="flex justify-between gap-2">
+              <span class="text-slate-500">Subject CN:</span>
+              <span class="text-slate-200 truncate">${host.cert?.cn || 'None'}</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-slate-500">Issuer:</span>
+              <span class="text-slate-300 truncate">${host.cert?.issuer || 'N/A'}</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-slate-500">Expiration:</span>
+              <span class="${host.cert?.valid ? 'text-slate-300' : 'text-rose-400 font-semibold'}">${host.cert?.expires || 'N/A'}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Exposed Services & Ports -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Exposed Ports &amp; Service Banners</span>
+            <span class="text-[10px] font-mono text-sky-400">${host.ports.length} OPEN</span>
+          </div>
+          <div class="space-y-2">
+            ${portsHtml}
+          </div>
+        </div>
+
+        <!-- Recon & Exposure Notes -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 space-y-2">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Attack Surface Assessment</span>
+          <ul class="space-y-1.5">
+            ${findingsHtml}
+          </ul>
+        </div>
+      `;
+    }
+
+    /**
+     * ============================================================================
+     * 6. HTML5 CANVAS RENDERING ENGINE (RADAR + HILBERT SPACE-FILLING CURVE)
+     * ============================================================================
+     */
+    const canvas = document.getElementById('dmzCanvas');
+    const ctx = canvas.getContext('2d');
+    let animFrameId = null;
+    let pulsePhase = 0;
+
+    function resizeCanvas() {
+      const wrapper = document.getElementById('canvasWrapper');
+      const rect = wrapper.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function requestRender() {
+      if (state.mode === 'radar') {
+        drawRadarView();
+      } else {
+        drawHilbertView();
+      }
+    }
+
+    /**
+     * MODE 1: CONCENTRIC BLAST-RADIUS RADAR (POLAR VIEW)
+     */
+    function drawRadarView() {
+      const wrapper = document.getElementById('canvasWrapper');
+      const width = wrapper.clientWidth;
+      const height = wrapper.clientHeight;
+      ctx.clearRect(0, 0, width, height);
+
+      const cx = width / 2;
+      const cy = height / 2;
+      const maxRadius = Math.max(120, Math.min(width, height) * 0.42);
+
+      const sectors = state.cidrMeta;
+      const sectorCount = sectors.length;
+      const angleStep = (Math.PI * 2) / sectorCount;
+      const startOffset = -Math.PI / 2; // Start top-center
+
+      // 1. Draw Sector Background Wedges & Labels
+      sectors.forEach((sec, idx) => {
+        const a0 = startOffset + idx * angleStep;
+        const a1 = a0 + angleStep;
+        const aMid = (a0 + a1) / 2;
+
+        // Subtle alternating wedge fill
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, maxRadius, a0, a1);
+        ctx.closePath();
+        ctx.fillStyle = idx % 2 === 0 ? 'rgba(15, 23, 42, 0.45)' : 'rgba(30, 41, 59, 0.25)';
+        ctx.fill();
+
+        // Radial Sector Divider Line
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a0) * (maxRadius + 16), cy + Math.sin(a0) * (maxRadius + 16));
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Outer Sector CIDR Arc Label
+        const labelR = maxRadius + 24;
+        const lx = cx + Math.cos(aMid) * labelR;
+        const ly = cy + Math.sin(aMid) * labelR;
+
+        ctx.save();
+        ctx.font = '600 11px "JetBrains Mono", monospace';
+        ctx.fillStyle = sec.color;
+        ctx.textAlign = Math.cos(aMid) > 0.2 ? 'left' : Math.cos(aMid) < -0.2 ? 'right' : 'center';
+        ctx.textBaseline = Math.sin(aMid) > 0.2 ? 'top' : Math.sin(aMid) < -0.2 ? 'bottom' : 'middle';
+        ctx.fillText(sec.cidr, lx, ly);
+
+        ctx.font = '500 10px "Inter", sans-serif';
+        ctx.fillStyle = '#94a3b8';
+        const subOffsetY = Math.sin(aMid) > 0.2 ? 14 : Math.sin(aMid) < -0.2 ? -14 : 13;
+        ctx.fillText(sec.shortLabel, lx, ly + subOffsetY);
+        ctx.restore();
+      });
+
+      // 2. Draw Concentric Exposure Rings
+      const rings = [
+        { r: maxRadius * 0.96, label: 'RAW INTERNET / CRITICAL EXPOSURE', stroke: 'rgba(244, 63, 94, 0.35)', fill: 'rgba(244, 63, 94, 0.03)', dash: [] },
+        { r: maxRadius * 0.68, label: 'STANDARD PERIMETER / VPN / SERVICES', stroke: 'rgba(245, 158, 11, 0.32)', fill: 'rgba(245, 158, 11, 0.03)', dash: [5, 5] },
+        { r: maxRadius * 0.40, label: 'WAF / CDN HARDENED CORE', stroke: 'rgba(6, 182, 212, 0.42)', fill: 'rgba(6, 182, 212, 0.06)', dash: [] }
+      ];
+
+      rings.forEach(ring => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, ring.r, 0, Math.PI * 2);
+        ctx.fillStyle = ring.fill;
+        ctx.fill();
+        ctx.save();
+        ctx.setLineDash(ring.dash);
+        ctx.strokeStyle = ring.stroke;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        ctx.restore();
+
+        // Ring tier watermark label along top-right diagonal
+        ctx.save();
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.textAlign = 'center';
+        ctx.fillText(ring.label, cx, cy - ring.r + 12);
+        ctx.restore();
+      });
+
+      // Center Core Hub
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = '700 8px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#38bdf8';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CORE', cx, cy);
+
+      // 3. Compute Host Node Coordinates within their CIDR Sector & Risk Ring
+      const filteredHosts = getFilteredHosts();
+      const nodePositions = new Map();
+      state.renderedNodes = [];
+
+      // Group hosts by sector so we space them evenly across their angular wedge
+      sectors.forEach((sec, sIdx) => {
+        const sectorHosts = filteredHosts.filter(h => h.cidr === sec.cidr);
+        const a0 = startOffset + sIdx * angleStep + 0.14;
+        const a1 = startOffset + (sIdx + 1) * angleStep - 0.14;
+
+        sectorHosts.forEach((host, hIdx) => {
+          const t = sectorHosts.length === 1 ? 0.5 : hIdx / (sectorHosts.length - 1);
+          const angle = a0 + t * (a1 - a0);
+          const tierCfg = TIER_STYLES[host.tier] || TIER_STYLES.elevated;
+          // Deterministic slight radial jitter based on last octet so nodes don't overlap on same ring
+          const lastOctet = parseInt(host.ip.split('.')[3], 10) || 1;
+          const jitter = ((lastOctet % 7) - 3) * (maxRadius * 0.015);
+          const radius = Math.max(32, Math.min(maxRadius * 0.92, maxRadius * tierCfg.ringRadiusRatio + jitter));
+
+          const nx = cx + Math.cos(angle) * radius;
+          const ny = cy + Math.sin(angle) * radius;
+          const nodeRadius = Math.min(15, 6 + host.ports.length * 2);
+
+          const nodeObj = {
+            host,
+            x: nx,
+            y: ny,
+            r: nodeRadius,
+            color: tierCfg.color,
+            glow: tierCfg.glow
+          };
+          nodePositions.set(host.ip, nodeObj);
+          state.renderedNodes.push(nodeObj);
+        });
+      });
+
+      // 4. Optional Correlation Lines (WAF Bypass Links & Shared Wildcard SSL Certificates)
+      if (document.getElementById('chkCorrelations').checked) {
+        // Draw WAF Bypass Lines (Red dashed arc)
+        state.renderedNodes.forEach(node => {
+          if (node.host.bypassTarget && nodePositions.has(node.host.bypassTarget)) {
+            const target = nodePositions.get(node.host.bypassTarget);
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(node.x, node.y);
+            const ctrlX = (node.x + target.x) / 2 + (cy - (node.y + target.y) / 2) * 0.25;
+            const ctrlY = (node.y + target.y) / 2 + ((node.x + target.x) / 2 - cx) * 0.25;
+            ctx.quadraticCurveTo(ctrlX, ctrlY, target.x, target.y);
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([4, 4]);
+            ctx.stroke();
+            ctx.restore();
+          }
+        });
+
+        // Draw Shared Certificate Group Links (Cyan/Purple subtle curved lines)
+        const certGroups = {};
+        state.renderedNodes.forEach(node => {
+          const grp = node.host.cert?.sharedGroup;
+          if (grp) {
+            if (!certGroups[grp]) certGroups[grp] = [];
+            certGroups[grp].push(node);
+          }
+        });
+
+        Object.values(certGroups).forEach(groupNodes => {
+          if (groupNodes.length < 2) return;
+          for (let i = 0; i < groupNodes.length - 1; i++) {
+            const a = groupNodes[i];
+            const b = groupNodes[i + 1];
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+            ctx.lineWidth = 1.1;
+            ctx.setLineDash([2, 3]);
+            ctx.stroke();
+            ctx.restore();
+          }
+        });
+      }
+
+      // 5. Draw Host Nodes
+      state.renderedNodes.forEach(node => {
+        const isSelected = node.host.ip === state.selectedIp;
+        const isHovered = state.hoveredItem?.ip === node.host.ip;
+
+        // Pulsing halo for Critical / Shadow IT or Selected
+        if (isSelected || isHovered || node.host.tier === 'critical') {
+          const pulseR = node.r + (isSelected ? 8 : 5) + Math.sin(pulsePhase) * 2;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, pulseR, 0, Math.PI * 2);
+          ctx.fillStyle = isSelected ? 'rgba(56, 189, 248, 0.22)' : node.glow;
+          ctx.fill();
+        }
+
+        // Main node circle
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
+        ctx.fillStyle = node.color;
+        ctx.fill();
+
+        ctx.lineWidth = isSelected ? 2.5 : 1.5;
+        ctx.strokeStyle = isSelected ? '#ffffff' : '#070b14';
+        ctx.stroke();
+
+        // Port count inside node
+        ctx.font = '700 9px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#070b14';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(node.host.ports.length, node.x, node.y + 0.5);
+
+        // IP Label beside node
+        ctx.font = `${isSelected || isHovered ? '700' : '500'} 10px "JetBrains Mono", monospace`;
+        ctx.fillStyle = isSelected ? '#ffffff' : '#cbd5e1';
+        ctx.textAlign = 'left';
+        ctx.fillText('.' + node.host.ip.split('.')[3], node.x + node.r + 5, node.y + 3);
+      });
+    }
+
+    /**
+     * MODE 2: IP SPACE HILBERT CURVE (32x32 SPACE-FILLING GRID = 1,024 IPs)
+     */
+    function drawHilbertView() {
+      const wrapper = document.getElementById('canvasWrapper');
+      const width = wrapper.clientWidth;
+      const height = wrapper.clientHeight;
+      ctx.clearRect(0, 0, width, height);
+
+      const gridDim = 32; // 32 x 32 = 1024 IPs (four /24 blocks)
+      const totalCells = gridDim * gridDim;
+
+      const paddingTop = 28;
+      const paddingBottom = 24;
+      const paddingSide = 24;
+      const availW = width - paddingSide * 2;
+      const availH = height - paddingTop - paddingBottom;
+      const boardSize = Math.max(240, Math.min(availW, availH));
+
+      const startX = (width - boardSize) / 2;
+      const startY = paddingTop + (availH - boardSize) / 2;
+      const cellSize = boardSize / gridDim;
+
+      // Build lookup map of active hosts by IP string
+      const filteredHosts = getFilteredHosts();
+      const filteredMap = new Map(filteredHosts.map(h => [h.ip, h]));
+      const allHostsMap = new Map(state.hosts.map(h => [h.ip, h]));
+      const showDarkSpace = state.activeTiers.has('dark');
+      const selectedCidr = document.getElementById('cidrSelect').value;
+
+      state.hilbertGrid = [];
+      const curvePoints = new Array(totalCells);
+
+      // 1. Compute & Draw all 1,024 IP cells along the order-5 Hilbert Curve
+      for (let d = 0; d < totalCells; d++) {
+        const { x: gx, y: gy } = d2xy(gridDim, d);
+        const ipInt = (state.baseNetworkInt + d) >>> 0;
+        const ipStr = intToIp(ipInt);
+        const cidrIndex = Math.floor(d / 256);
+        const cidrObj = state.cidrMeta[cidrIndex];
+
+        const cx = startX + gx * cellSize;
+        const cy = startY + gy * cellSize;
+        curvePoints[d] = { x: cx + cellSize / 2, y: cy + cellSize / 2 };
+
+        const activeHost = filteredMap.get(ipStr);
+        const unfilteredHost = allHostsMap.get(ipStr);
+        const isCidrDimmed = selectedCidr !== 'ALL' && cidrObj && cidrObj.cidr !== selectedCidr;
+
+        let fill = '#0f172a';
+        if (activeHost && !isCidrDimmed) {
+          fill = TIER_STYLES[activeHost.tier]?.color || '#f59e0b';
+        } else if (unfilteredHost) {
+          // Host exists in dataset, but filtered out by user search/tier toggle
+          fill = '#1e293b';
+        } else if (showDarkSpace && !isCidrDimmed) {
+          fill = (gx + gy) % 2 === 0 ? '#111a2e' : '#0e1628';
+        } else {
+          fill = '#090e1a';
+        }
+
+        const gap = cellSize > 10 ? 1.5 : 0.8;
+        ctx.fillStyle = fill;
+        ctx.fillRect(cx + gap / 2, cy + gap / 2, cellSize - gap, cellSize - gap);
+
+        // Highlight active exposed hosts with subtle inner glow/border
+        if (activeHost && !isCidrDimmed) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx + gap / 2, cy + gap / 2, cellSize - gap, cellSize - gap);
+        }
+
+        // Highlight Selected or Hovered IP Cell
+        if (ipStr === state.selectedIp || state.hoveredItem?.ip === ipStr) {
+          ctx.save();
+          ctx.strokeStyle = ipStr === state.selectedIp ? '#ffffff' : '#38bdf8';
+          ctx.lineWidth = 2.2;
+          ctx.strokeRect(cx - 0.5, cy - 0.5, cellSize + 1, cellSize + 1);
+          ctx.restore();
+        }
+
+        state.hilbertGrid.push({
+          d,
+          ip: ipStr,
+          cidr: cidrObj ? cidrObj.cidr : '',
+          host: activeHost || null,
+          x: cx,
+          y: cy,
+          w: cellSize,
+          h: cellSize
+        });
+      }
+
+      // 2. Optional Space-Filling Hilbert Curve Path Overlay
+      if (document.getElementById('chkHilbertPath').checked) {
+        ctx.save();
+        ctx.beginPath();
+        for (let d = 0; d < totalCells; d++) {
+          const pt = curvePoints[d];
+          if (d === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = Math.max(0.8, cellSize * 0.12);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Draw Quadrant Boundaries for the Four /24 Subnets
+      // In an order-5 Hilbert curve (32x32), each quadrant of 16x16 (256 IPs) is a contiguous /24 block!
+      const halfBoard = boardSize / 2;
+      const quadrants = [
+        { qx: 0, qy: 0, meta: state.cidrMeta[0], labelPos: 'top' },    // d = 0..255
+        { qx: 0, qy: 1, meta: state.cidrMeta[1], labelPos: 'bottom' }, // d = 256..511
+        { qx: 1, qy: 1, meta: state.cidrMeta[2], labelPos: 'bottom' }, // d = 512..767
+        { qx: 1, qy: 0, meta: state.cidrMeta[3], labelPos: 'top' }     // d = 768..1023
+      ];
+
+      quadrants.forEach(q => {
+        if (!q.meta) return;
+        const bx = startX + q.qx * halfBoard;
+        const by = startY + q.qy * halfBoard;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, by, halfBoard, halfBoard);
+
+        // Quadrant Subnet Header Pill
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = q.meta.color;
+        ctx.textAlign = q.qx === 0 ? 'left' : 'right';
+        const tx = q.qx === 0 ? bx + 4 : bx + halfBoard - 4;
+        const ty = q.labelPos === 'top' ? by - 7 : by + halfBoard + 13;
+        ctx.fillText(`${q.meta.cidr} (${q.meta.shortLabel})`, tx, ty);
+        ctx.restore();
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 7. CANVAS MOUSE / TOUCH INTERACTIVITY & TOOLTIPS
+     * ============================================================================
+     */
+    const tooltipEl = document.getElementById('hoverTooltip');
+
+    function handlePointerMove(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+
+      let found = null;
+
+      if (state.mode === 'radar') {
+        for (let i = state.renderedNodes.length - 1; i >= 0; i--) {
+          const n = state.renderedNodes[i];
+          const dist = Math.hypot(mx - n.x, my - n.y);
+          if (dist <= n.r + 6) {
+            found = { ip: n.host.ip, host: n.host, cidr: n.host.cidr };
+            break;
+          }
+        }
+      } else {
+        for (let i = 0; i < state.hilbertGrid.length; i++) {
+          const cell = state.hilbertGrid[i];
+          if (mx >= cell.x && mx <= cell.x + cell.w && my >= cell.y && my <= cell.y + cell.h) {
+            found = { ip: cell.ip, host: cell.host, cidr: cell.cidr };
+            break;
+          }
+        }
+      }
+
+      state.hoveredItem = found;
+
+      if (found) {
+        canvas.style.cursor = 'pointer';
+        showTooltip(found, clientX, clientY);
+      } else {
+        canvas.style.cursor = 'crosshair';
+        tooltipEl.classList.add('hidden');
+      }
+      requestRender();
+    }
+
+    function showTooltip(item, clientX, clientY) {
+      const { ip, host, cidr } = item;
+      if (host) {
+        const tierCfg = TIER_STYLES[host.tier] || TIER_STYLES.elevated;
+        const portTags = host.ports.map(p => `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-mono text-[10px]">${p.port}/${p.service.split(' ')[0]}</span>`).join(' ');
+        tooltipEl.innerHTML = `
+          <div class="flex items-center justify-between gap-3 mb-1">
+            <span class="font-mono font-bold text-white">${ip}</span>
+            <span class="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border ${tierCfg.bgClass}">${host.tier}</span>
+          </div>
+          <div class="text-slate-300 font-medium mb-1.5">${host.role}</div>
+          <div class="flex flex-wrap gap-1 mb-1.5">${portTags}</div>
+          <div class="text-[10px] font-mono text-slate-400">Click to inspect full scan telemetry →</div>
+        `;
+      } else {
+        tooltipEl.innerHTML = `
+          <div class="font-mono font-bold text-slate-200">${ip}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${cidr} • Dark / Unallocated IP</div>
+        `;
+      }
+
+      tooltipEl.classList.remove('hidden');
+      const pad = 14;
+      const tipRect = tooltipEl.getBoundingClientRect();
+      let left = clientX + pad;
+      let top = clientY + pad;
+
+      if (left + tipRect.width > window.innerWidth - 10) {
+        left = clientX - tipRect.width - pad;
+      }
+      if (top + tipRect.height > window.innerHeight - 10) {
+        top = clientY - tipRect.height - pad;
+      }
+      tooltipEl.style.left = `${Math.max(8, left)}px`;
+      tooltipEl.style.top = `${Math.max(8, top)}px`;
+    }
+
+    canvas.addEventListener('mousemove', e => handlePointerMove(e.clientX, e.clientY));
+    canvas.addEventListener('mouseleave', () => {
+      state.hoveredItem = null;
+      tooltipEl.classList.add('hidden');
+      requestRender();
+    });
+
+    canvas.addEventListener('click', e => {
+      handlePointerMove(e.clientX, e.clientY);
+      if (state.hoveredItem) {
+        selectIp(state.hoveredItem.ip);
+      }
+    });
+
+    canvas.addEventListener('touchstart', e => {
+      if (e.touches.length > 0) {
+        const t = e.touches[0];
+        handlePointerMove(t.clientX, t.clientY);
+        if (state.hoveredItem) {
+          selectIp(state.hoveredItem.ip);
+        }
+      }
+    }, { passive: true });
+
+    /**
+     * ============================================================================
+     * 8. UI CONTROLS, MODE SWITCHING & JSON/CSV IMPORTER
+     * ============================================================================
+     */
+    function setMode(newMode) {
+      state.mode = newMode;
+      const btnRadar = document.getElementById('btnModeRadar');
+      const btnHilbert = document.getElementById('btnModeHilbert');
+      const toggleCorr = document.getElementById('toggleCorrelationsWrap');
+      const togglePath = document.getElementById('toggleHilbertPathWrap');
+      const vizTitle = document.getElementById('vizTitle');
+      const vizSubtitle = document.getElementById('vizSubtitle');
+
+      if (newMode === 'radar') {
+        btnRadar.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm';
+        btnHilbert.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-400 hover:text-slate-200 border border-transparent';
+        toggleCorr.classList.remove('hidden');
+        togglePath.classList.add('hidden');
+        vizTitle.textContent = 'Concentric Blast-Radius Radar';
+        vizSubtitle.textContent = 'Outer Ring = Raw Internet Exposure • Inner Ring = WAF/CDN Hardened • Sectors = CIDR Allocations';
+      } else {
+        btnHilbert.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm';
+        btnRadar.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-400 hover:text-slate-200 border border-transparent';
+        toggleCorr.classList.add('hidden');
+        togglePath.classList.remove('hidden');
+        vizTitle.textContent = 'IP Space Hilbert Curve (32×32 Space-Filling Map)';
+        vizSubtitle.textContent = 'Maps 1,024 contiguous IPs (4× /24) onto a 2D fractal curve so numerically adjacent IPs cluster spatially';
+      }
+
+      tooltipEl.classList.add('hidden');
+      requestRender();
+    }
+
+    function toggleTierFilter(tier) {
+      const btn = document.querySelector(`.tier-chip[data-tier="${tier}"]`);
+      if (state.activeTiers.has(tier)) {
+        state.activeTiers.delete(tier);
+        btn.classList.remove('active', 'opacity-100');
+        btn.classList.add('opacity-40');
+      } else {
+        state.activeTiers.add(tier);
+        btn.classList.add('active', 'opacity-100');
+        btn.classList.remove('opacity-40');
+      }
+      requestRender();
+    }
+
+    const searchInputEl = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    searchInputEl.addEventListener('input', e => {
+      state.searchQuery = e.target.value;
+      clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+      requestRender();
+    });
+
+    function clearSearch() {
+      state.searchQuery = '';
+      searchInputEl.value = '';
+      clearSearchBtn.classList.add('hidden');
+      requestRender();
+    }
+
+    // Modal Controls
+    function openImportModal() {
+      document.getElementById('importError').classList.add('hidden');
+      document.getElementById('importModal').classList.remove('hidden');
+      if (!document.getElementById('importTextarea').value.trim()) {
+        fillSampleCSV();
+      }
+    }
+
+    function closeImportModal() {
+      document.getElementById('importModal').classList.add('hidden');
+    }
+
+    function fillSampleCSV() {
+      document.getElementById('importTextarea').value =
+`ip,cidr,port,service,risk
+203.0.112.5,203.0.112.0/24,443,Nginx WAF Ingress,hardened
+203.0.112.19,203.0.112.0/24,3389,Microsoft RDP Exposed,critical
+203.0.112.19,203.0.112.0/24,22,OpenSSH 8.4,elevated
+203.0.113.8,203.0.113.0/24,443,Cloudflare CDN Edge,hardened
+203.0.114.60,203.0.114.0/24,9200,Elasticsearch Open API,critical
+203.0.114.60,203.0.114.0/24,5601,Kibana UI,critical
+203.0.115.102,203.0.115.0/24,8080,Rogue Jenkins CI,shadow`;
+    }
+
+    function fillSampleJSON() {
+      document.getElementById('importTextarea').value = JSON.stringify([
+        { ip: "203.0.112.12", cidr: "203.0.112.0/24", port: 443, service: "Edge Reverse Proxy", risk: "hardened" },
+        { ip: "203.0.112.77", cidr: "203.0.112.0/24", port: 445, service: "Exposed SMBv2", risk: "critical" },
+        { ip: "203.0.113.21", cidr: "203.0.113.0/24", port: 443, service: "Fastly CDN POP", risk: "hardened" },
+        { ip: "203.0.114.44", cidr: "203.0.114.0/24", port: 22, service: "AWS Bastion SFTP", risk: "elevated" },
+        { ip: "203.0.115.88", cidr: "203.0.115.0/24", port: 6443, service: "Shadow K8s Cluster", risk: "shadow" }
+      ], null, 2);
+    }
+
+    function processImportData() {
+      const raw = document.getElementById('importTextarea').value.trim();
+      const errEl = document.getElementById('importError');
+      errEl.classList.add('hidden');
+
+      if (!raw) {
+        errEl.textContent = 'Please paste valid CSV or JSON scan records.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        let records = [];
+        if (raw.startsWith('[') || raw.startsWith('{')) {
+          const parsed = JSON.parse(raw);
+          records = Array.isArray(parsed) ? parsed : [parsed];
+        } else {
+          const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          const startIdx = lines[0].toLowerCase().startsWith('ip,') ? 1 : 0;
+          for (let i = startIdx; i < lines.length; i++) {
+            const cols = lines[i].split(',').map(c => c.trim());
+            if (cols.length < 4) continue;
+            records.push({
+              ip: cols[0],
+              cidr: cols[1],
+              port: parseInt(cols[2], 10) || 443,
+              service: cols[3],
+              risk: (cols[4] || 'elevated').toLowerCase()
+            });
+          }
+        }
+
+        if (records.length === 0) {
+          throw new Error('No valid scan rows could be parsed.');
+        }
+
+        // Aggregate records by IP into host objects
+        const hostMap = new Map();
+        const riskRank = { critical: 4, shadow: 3, elevated: 2, hardened: 1 };
+
+        records.forEach(r => {
+          const ip = r.ip;
+          if (!ip || ip.split('.').length !== 4) return;
+          const octets = ip.split('.');
+          const inferredCidr = r.cidr || `${octets[0]}.${octets[1]}.${octets[2]}.0/24`;
+          const tier = ['critical', 'elevated', 'hardened', 'shadow'].includes(r.risk) ? r.risk : 'elevated';
+
+          if (!hostMap.has(ip)) {
+            hostMap.set(ip, {
+              ip,
+              cidr: inferredCidr,
+              tier,
+              role: `${r.service} Host`,
+              ptr: `host-${octets[3]}.dmz.imported.local`,
+              asn: 'IMPORTED // CUSTOM-SCAN-FEED',
+              cert: { cn: `*.dmz.imported.local`, issuer: 'Custom Scan Telemetry', expires: '2027-01-01', valid: tier !== 'critical' },
+              ports: [],
+              findings: [`Imported from custom scan dataset (${inferredCidr})`]
+            });
+          }
+
+          const host = hostMap.get(ip);
+          if ((riskRank[tier] || 0) > (riskRank[host.tier] || 0)) {
+            host.tier = tier;
+            host.role = `${r.service} Host`;
+          }
+          host.ports.push({
+            port: Number(r.port) || 80,
+            proto: 'TCP',
+            service: r.service || 'Unknown Service',
+            banner: `${r.service} (Imported Scan)`,
+            risk: tier === 'hardened' ? 'low' : tier === 'elevated' ? 'medium' : 'critical'
+          });
+        });
+
+        const newHosts = Array.from(hostMap.values());
+        if (newHosts.length === 0) {
+          throw new Error('No valid IPv4 host records found.');
+        }
+
+        // Align Hilbert base network if imported IPs use a different /22 range
+        const firstIpInt = ipToInt(newHosts[0].ip);
+        const alignedBase = (firstIpInt & 0xfffffc00) >>> 0; // Align to /22 boundary
+        state.baseNetworkInt = alignedBase;
+
+        const palette = ['#38bdf8', '#06b6d4', '#f59e0b', '#d946ef'];
+        state.cidrMeta = [0, 1, 2, 3].map(idx => {
+          const subInt = (alignedBase + idx * 256) >>> 0;
+          const subCidr = `${intToIp(subInt)}/24`;
+          return {
+            cidr: subCidr,
+            baseInt: subInt,
+            label: `DMZ Subnet Block #${idx + 1}`,
+            shortLabel: `DMZ BLOCK ${idx + 1}`,
+            asn: 'IMPORTED // CUSTOM-FEED',
+            color: palette[idx],
+            sectorIndex: idx
+          };
+        });
+
+        // Normalize host CIDRs to match their respective /24 block
+        newHosts.forEach(h => {
+          const hInt = ipToInt(h.ip);
+          const matchCidr = state.cidrMeta.find(c => hInt >= c.baseInt && hInt < c.baseInt + 256);
+          if (matchCidr) h.cidr = matchCidr.cidr;
+        });
+
+        state.hosts = newHosts;
+        state.selectedIp = newHosts[0].ip;
+        closeImportModal();
+        updateDashboardStats();
+        renderInspector();
+        requestRender();
+      } catch (err) {
+        errEl.textContent = `Import Error: ${err.message}`;
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    function resetDemoData() {
+      state.hosts = JSON.parse(JSON.stringify(DEFAULT_SCAN_HOSTS));
+      state.cidrMeta = JSON.parse(JSON.stringify(DEFAULT_CIDR_META));
+      state.baseNetworkInt = ipToInt('203.0.112.0');
+      state.selectedIp = '203.0.112.42';
+      clearSearch();
+      updateDashboardStats();
+      renderInspector();
+      requestRender();
+    }
+
+    /**
+     * ============================================================================
+     * 9. INITIALIZATION & SUBTLE RADAR PULSE ANIMATION LOOP
+     * ============================================================================
+     */
+    function animationLoop() {
+      pulsePhase = (pulsePhase + 0.05) % (Math.PI * 2);
+      if (state.mode === 'radar') {
+        drawRadarView();
+      }
+      animFrameId = requestAnimationFrame(animationLoop);
+    }
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      requestRender();
+    });
+
+    window.onload = function () {
+      resizeCanvas();
+      updateDashboardStats();
+      renderInspector();
+      requestRender();
+      animationLoop();
+    };
+  </script>
+</body>
+</html>
